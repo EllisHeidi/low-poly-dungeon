@@ -1,7 +1,7 @@
 // Sound. Recordings are CC0 (see CREDITS.md). A few very short clicks are made by code so they are always exact.
 import { $, rnd, pickOne, angDiff } from './util.js';
 import { clearLine, tall } from './map.js';
-import { P, M } from './state.js';
+import { G, P, M } from './state.js';
 
 const FILES = {
   step: 5,
@@ -34,6 +34,7 @@ const FILES = {
   cloth: 0,
   loot: 0,
   hiss: 0,
+  birds: 0,
 };
 const raw = {},
   buffers = {};
@@ -45,7 +46,16 @@ for (const n in FILES)
       .catch(() => null);
   }
 
+// How much has arrived so far, for the loading screen. Nobody waits longer than `seconds`.
+export function soundsArrived(progress, seconds = 9) {
+  const all = Object.values(raw);
+  let n = 0;
+  all.forEach((p) => p.then(() => progress(++n / all.length)));
+  return Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, seconds * 1000))]);
+}
+
 let AC = null,
+  drone,
   master,
   wet,
   loops = null;
@@ -79,6 +89,8 @@ export function startSound(volume) {
   wet.gain.value = 0.38;
   wet.connect(room).connect(master);
   // low drone under everything
+  drone = AC.createGain();
+  drone.connect(master);
   [
     [41, 0.07],
     [55.3, 0.035],
@@ -94,7 +106,7 @@ export function startSound(volume) {
     l.frequency.value = 0.05 + k * 0.03;
     lg.gain.value = g * 0.6;
     l.connect(lg).connect(a.gain);
-    o.connect(a).connect(master);
+    o.connect(a).connect(drone);
     o.start();
     l.start();
   });
@@ -126,7 +138,14 @@ function startLoops() {
   muffle.connect(pan);
   pan.connect(master);
   pan.connect(wet);
-  loops = { wind: loop('wind', 0.7, master), fire: loop('fire', 1, master), breath: loop('pant', 0.55, muffle), muffle, pan };
+  loops = {
+    wind: loop('wind', 0.7, master),
+    fire: loop('fire', 1, master),
+    breath: loop('pant', 0.55, muffle),
+    birds: loop('birds', 1, master),
+    muffle,
+    pan,
+  };
   loops.wind.gain.value = 0.16;
 }
 function panner(p) {
@@ -186,6 +205,32 @@ function beep(f1, f2, dur, g, type = 'triangle', delay = 0) {
   o.connect(a).connect(output());
   o.start(t);
   o.stop(t + dur + 0.02);
+}
+// A church bell: a few tones that are slightly out of step and fade at different speeds
+function bell(pos) {
+  if (!audioReady()) return;
+  const t = AC.currentTime,
+    to = output(pos);
+  to.gain.value = 5;
+  [
+    [0.5, 0.5, 6],
+    [1, 0.6, 5],
+    [1.19, 0.4, 4],
+    [1.5, 0.25, 3],
+    [2, 0.35, 2.5],
+    [2.74, 0.15, 1.4],
+    [4.07, 0.08, 0.7],
+  ].forEach(([f, g, long]) => {
+    const o = AC.createOscillator(),
+      a = AC.createGain();
+    o.frequency.value = 262 * f;
+    a.gain.setValueAtTime(0, t);
+    a.gain.linearRampToValueAtTime(g * 0.35, t + 0.006);
+    a.gain.exponentialRampToValueAtTime(0.0005, t + long);
+    o.connect(a).connect(to);
+    o.start(t);
+    o.stop(t + long);
+  });
 }
 const chord = (notes, g) => notes.forEach((f, k) => beep(f, f, 1, g, 'triangle', k * 0.12));
 
@@ -253,6 +298,18 @@ export const sfx = {
   heart: (v) => play('heart', { gain: v * 1.3, rate: 1.3, echo: 0 }),
   hit: () => play('hit', { gain: 1.3, rate: 0.8 }),
   scream: (p) => play('scream', { pos: p, gain: 0.9, rate: 0.8 }),
+  drag: () => play('cloth', { gain: 0.8, rate: 0.6 }),
+  boot: (p) => play('step', { pos: p, gain: 1.6, rate: 0.75 }),
+  fall: () => play('stomp', { gain: 0.8, rate: 0.9 }),
+  gateShut: (p) => {
+    play('gate', { pos: p, gain: 1.6, rate: 1.1 });
+    play('chain', { pos: p, gain: 1.4, rate: 0.7, delay: 0.15 });
+  },
+  bell: (p) => bell(p),
+  powerDown: () => {
+    play('hiss', { gain: 0.5, rate: 0.55 });
+    beep(180, 30, 1.1, 0.4, 'sine');
+  },
   sting: () => play('sting', { gain: 0.9 }),
   dread: () => play('dread', { gain: 0.75 }),
 };
@@ -277,10 +334,16 @@ export function hear() {
   if (!loops) return;
   loops.pan.positionX.value = M.x;
   loops.pan.positionZ.value = M.z;
-  const want = M.state === 'asleep' ? 0 : M.state === 'chase' ? 1.5 : M.state === 'sniff' ? 1.2 : 0.8;
+  const want = G.breath ?? (M.state === 'asleep' ? 0 : M.state === 'chase' ? 1.5 : M.state === 'sniff' ? 1.2 : 0.8);
   loops.breath.gain.value += (want - loops.breath.gain.value) * 0.05;
   loops.muffle.frequency.value = clearLine(M.x, M.z, P.x, P.z, tall) ? 6000 : 600;
   loops.fire.gain.value += ((P.torch ? 0.1 : 0) - loops.fire.gain.value) * 0.1;
+}
+// Outside there is birdsong instead of the drone
+export function morning(on) {
+  if (!loops) return;
+  drone.gain.setTargetAtTime(on ? 0 : 1, AC.currentTime, 0.6);
+  loops.birds.gain.setTargetAtTime(on ? 0.5 : 0, AC.currentTime, on ? 1.5 : 0.4);
 }
 export const hush = () => {
   if (loops) loops.breath.gain.value = loops.fire.gain.value = 0;

@@ -9,6 +9,7 @@ import { chests, cabinets, notes, gate, gateBox, gateObj } from './objects.js';
 import { sfx, caption } from './sound.js';
 import { toast, showGoal, showNote } from './hud.js';
 import { makeNoise, wake } from './monster.js';
+import { lightsOut } from './scares.js';
 
 export function nearest() {
   if (P.hidden) return { type: 'out' };
@@ -39,6 +40,7 @@ export function use() {
   else if (t.type === 'hide') hide(t);
   else if (t.type === 'note') {
     t.read = true;
+    if (notes.every((n) => n.read)) toast('That was the last note. Now you know what it was', 5);
     sfx.paper();
     showNote(t);
   } else if (!P.key) {
@@ -79,7 +81,7 @@ export function leaveHide(forced) {
   P.hidden = null;
   P.holding = false;
   $('slats').hidden = true;
-  if (P.wasTorch && P.fuel > 0) P.torch = true;
+  if (P.wasTorch && P.fuel > 0 && !G.scare) P.torch = true;
   if (!forced) sfx.door();
 }
 
@@ -87,6 +89,10 @@ export function leaveHide(forced) {
 export function toggleTorch() {
   if (P.hidden || G.mode !== 'play') return;
   if (!P.torch && P.fuel <= 0) return toast('Your torch is empty. Look for oil');
+  if (G.scare && !P.torch) {
+    sfx.light();
+    return toast('It will not light', 1.2);
+  }
   P.torch = !P.torch;
   P.torch ? sfx.light() : sfx.snuff();
 }
@@ -272,6 +278,7 @@ export function chestTick(c, dt) {
   toast(`You found ${got.join(' and ')}${l.key ? '!' : ''}`, 4);
   showGoal();
   if (c.easy) G.wakeIn = 4.5;
+  if (l.key) lightsOut();
 }
 export function gateTick(dt) {
   if (gate.state !== 'opening') return;

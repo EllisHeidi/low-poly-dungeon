@@ -24,5 +24,8 @@ export const TUNE = {
   sniffSeconds: [3, 4.8], // hiding: your air, and how long it sniffs
   sniffChance: 0.75,
   quietSeconds: 100, // the monster stays asleep at first
+  huntedRoam: 1.9,
+  huntedCheck: 3.1, // after you take the key it moves faster and stays closer
+  huntedLight: 0.5, // how much of the corridor light comes back
   scareEvery: [22, 45],
 };

@@ -5,21 +5,15 @@ import { G, P, M, keys } from './state.js';
 import { mid } from './map.js';
 import { renderer, scene, cam, torchLight, lowerQuality } from './world.js';
 import { gate, chests, notes, newLayout } from './objects.js';
-import { startSound, pauseSound, setVolume, hush, hear, sfx, captionTick } from './sound.js';
+import { startSound, pauseSound, setVolume, hush, hear, sfx, captionTick, soundsArrived } from './sound.js';
 import { drawHud, hudTick, toast, hideToast, showGoal, showNote } from './hud.js';
 import { resetPlayer, playerTick } from './player.js';
 import { resetMonster, monsterTick, wake } from './monster.js';
 import { nearest, lockTick, chestTick, gateTick, stonesTick } from './actions.js';
 import { resetScares, scaresTick } from './scares.js';
 import { viewTick, dieTick } from './view.js';
-import { listenForInput, captureMouse, letGo, showTouchState, settings } from './input.js';
-
-const STORY = [
-  'You are a locksmith. For three winters you made locks for Warden Harrow, and you never asked what he kept behind them.',
-  'Then you asked. That same night his men took your tools, carried you down here and shut the gate with a lock you built yourself.',
-  'You are not alone. The prisoners called it the Listener. It is blind, but it hears every step you take, and it can feel the heat of a flame.',
-  'One of the chests still holds the key to the gate. Pick the locks by ear, find the key and get out. Whatever you do, do it quietly.',
-];
+import { listenForInput, captureMouse, letGo, showTouchState, settings, looksByDragging, DRAG_HINT } from './input.js';
+import { roll, filmTick, endFilm, backInside } from './cinema.js';
 
 /* A new game */
 function newGame() {
@@ -37,48 +31,73 @@ function newGame() {
 }
 function play() {
   G.mode = 'play';
-  $('menu').hidden = $('intro').hidden = true;
+  $('menu').hidden = true;
   $('play').hidden = false;
   document.activeElement?.blur();
   captureMouse();
-  if (G.time === 0) toast('Stay quiet. Listen.', 3.5);
+  if (G.time === 0) looksByDragging() ? toast(DRAG_HINT, 5) : toast('Stay quiet. Listen.', 3.5);
 }
 
 /* Menus and story */
 let toldStory = false;
-function showStory(i) {
-  if (i >= STORY.length) {
-    toldStory = true;
-    return play();
-  }
-  G.mode = 'intro';
-  G.shot = i;
-  $('menu').hidden = true;
-  $('intro').hidden = false;
-  $('story').textContent = STORY[i];
-  $('next').textContent = i === STORY.length - 1 ? 'Start' : 'Next';
-  $('next').focus();
-  if (i === 2) sfx.growl({ x: P.x + 4, y: 1.7, z: P.z - 6 });
+function skipFilm(e) {
+  if (G.mode !== 'film') return;
+  e?.preventDefault();
+  endFilm();
 }
-const menu = (title, lead, button) => {
+// The same screen is used at the start, when you pause and when a game ends
+function menu(title, lead, button) {
+  const paused = G.mode === 'pause';
+  $('menu').classList.remove('first');
+  $('menu').classList.toggle('ingame', paused);
   $('title').textContent = title;
+  $('title').classList.toggle('long', !!lead);
   $('lead').textContent = lead;
-  $('go').textContent = button;
+  $('lead').hidden = !lead;
+  $('go').lastElementChild.textContent = button;
+  $('quit').lastElementChild.textContent = paused ? 'Leave the game' : 'Quit';
+  openPage('choices');
   $('menu').hidden = false;
   $('play').hidden = true;
-  $('menu').scrollTop = 0;
   $('go').focus();
   letGo();
+}
+const home = () => menu('Low Poly Dungeon', '', 'Play');
+function openPage(id) {
+  for (const p of ['choices', 'settingspage', 'howtopage']) $(p).hidden = p !== id;
+  $('menu').classList.toggle('page', id !== 'choices');
+  $('panel').scrollTop = 0;
+}
+$('settings').onclick = () => openPage('settingspage');
+$('howto').onclick = () => openPage('howtopage');
+document.querySelectorAll('#panel .back').forEach((b) => (b.onclick = () => openPage('choices')));
+$('quit').onclick = () => {
+  if (G.mode === 'pause') {
+    hush();
+    G.mode = 'title';
+    return home();
+  }
+  pauseSound();
+  $('menu').hidden = true;
+  $('bye').hidden = false;
+  window.close(); // browsers only allow this for some tabs, so there is a goodbye screen too
+};
+$('relight').onclick = () => {
+  $('bye').hidden = true;
+  home();
 };
 const clock = (s) => `${(s / 60) | 0} min ${Math.floor(s % 60)} s`;
 function finish(won) {
-  G.mode = 'title';
   if (document.pointerLockElement) document.exitPointerLock();
+  letGo();
   $('fade').style.opacity = $('hurt').style.opacity = 0;
   $('slats').hidden = true;
+  hideToast();
   showNote(null);
-  hush();
-  const did = `You opened ${P.opened} of ${chests.length} chests and read ${notes.filter((n) => n.read).length} of ${notes.length} notes.`;
+  const read = notes.filter((n) => n.read).length,
+    secret = won && read === notes.length,
+    did = `You opened ${P.opened} of ${chests.length} chests and read ${read} of ${notes.length} notes.`,
+    hadKey = P.key;
   let best = '';
   if (won)
     try {
@@ -86,13 +105,20 @@ function finish(won) {
       if (!b || G.time < b) localStorage.setItem('dungeonBest2', G.time);
       best = b ? (G.time < b ? ' That is your fastest escape.' : ` Your fastest is ${clock(b)}.`) : '';
     } catch (e) {}
-  menu(
-    won ? 'You got out' : 'It heard you',
-    won
-      ? `Cold air. Morning. Behind you, something picks up your lockpick and begins to turn it. You escaped in ${clock(G.time)}.${best} ${did}`
-      : `You lasted ${clock(G.time)}. ${did} ${P.key ? 'You had the key.' : 'The chests move every time.'}`,
-    'Play again',
-  );
+  roll(secret ? 'together' : won ? 'out' : 'dead', () => {
+    backInside();
+    hush();
+    G.mode = 'title';
+    menu(
+      secret ? 'You both got out' : won ? 'You got out' : 'It heard you',
+      secret
+        ? `You found the secret ending, in ${clock(G.time)}.${best} On still mornings the chapel bell rings, and nobody is ever seen ringing it.`
+        : won
+          ? `You escaped in ${clock(G.time)}.${best} ${did} They say it ends differently for someone who reads all five.`
+          : `You lasted ${clock(G.time)}. ${did} ${hadKey ? 'You had the key.' : 'The chests move every time.'}`,
+      'Play again',
+    );
+  });
 }
 function pause() {
   if (G.mode !== 'play') return;
@@ -126,10 +152,19 @@ $('go').onclick = () => {
   startSound($('volume').value / 100);
   if (G.mode === 'pause') return play();
   newGame();
-  toldStory ? play() : showStory(0);
+  if (toldStory) return play();
+  toldStory = true;
+  captureMouse(); // browsers only allow this straight after a click
+  roll('intro', () => {
+    backInside();
+    newGame();
+    play();
+  });
 };
-$('next').onclick = () => showStory(G.shot + 1);
-$('skip').onclick = () => showStory(STORY.length);
+$('skip').onclick = skipFilm;
+addEventListener('keydown', (e) => {
+  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && e.target.id !== 'skip') skipFilm(e);
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
@@ -155,7 +190,6 @@ function step(dt) {
       captionTick(dt);
       showTouchState();
       if (gate.state === 'open' && P.x > mid(25) - 0.95) {
-        sfx.key();
         finish(true);
       }
     } else {
@@ -169,6 +203,9 @@ function step(dt) {
     dieTick(dt);
     $('fade').style.opacity = clamp((G.dieTime - 1.2) / 0.5, 0, 1);
     if (G.dieTime > 1.9) finish(false);
+  } else if (G.mode === 'film') {
+    filmTick(dt);
+    hear();
   }
   G.hurt = Math.max(0, G.hurt - dt * 0.8);
   $('hurt').style.opacity = G.mode === 'play' || G.mode === 'dying' ? Math.max(G.hurt, P.hp === 1 ? 0.22 : 0) : 0;
@@ -181,7 +218,7 @@ function frame(t) {
   requestAnimationFrame(frame);
   const real = (t - last) / 1000;
   last = t;
-  if (G.mode === 'pause' || document.hidden) return;
+  if (G.mode === 'pause' || G.mode === 'title' || document.hidden) return;
   step(Math.min(real, 0.05));
   renderer.render(scene, cam);
   if (real < 0.25) {
@@ -193,10 +230,21 @@ function frame(t) {
   } // slower computers get simpler graphics
 }
 newGame();
-$('go').disabled = false;
-$('go').textContent = 'Enter the dungeon';
-window.dungeon = { G, P, M, TUNE, keys, step, render: () => renderer.render(scene, cam) }; // handy for testing in the browser console
+window.dungeon = { G, P, M, TUNE, keys, step, roll, render: () => renderer.render(scene, cam) }; // handy for testing in the browser console
 requestAnimationFrame((t) => {
   last = t;
   frame(t);
+});
+
+/* The loading screen (js/loading.js) fills up as the sounds arrive, then the home screen fades in */
+const { progress, whenFull } = window.loading;
+viewTick(0.01, 0);
+renderer.render(scene, cam); // drawing once now avoids a stutter when you press Play
+progress(0.4); // the code and the dungeon itself are ready by now
+soundsArrived((k) => progress(0.4 + k * 0.6)).then(() => progress(1));
+whenFull(() => {
+  $('load').classList.add('done');
+  setTimeout(() => ($('load').hidden = true), 1000);
+  $('menu').classList.add('first');
+  $('menu').hidden = false;
 });

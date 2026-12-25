@@ -33,6 +33,7 @@ export function resetMonster() {
     sniffT: 0,
     rest: 0,
   });
+  Object.assign(G, { hunted: false, scare: null, dark: 0 });
 }
 export function wake() {
   if (M.state !== 'asleep') return;
@@ -47,7 +48,7 @@ export function wake() {
 /* A noise spreads along the corridors. If it reaches the monster, it comes to look. */
 export function makeNoise(x, z, radius) {
   G.noise = Math.max(G.noise, clamp(radius / 24, 0, 1));
-  if (M.state === 'asleep' || M.state === 'chase' || M.state === 'sniff' || M.stun > 0) return;
+  if (G.scare || M.state === 'asleep' || M.state === 'chase' || M.state === 'sniff' || M.stun > 0) return;
   const n = freeNear(x, z),
     m = freeNear(M.x, M.z),
     far = field(cell(n.x), cell(n.z))[I(cell(m.x), cell(m.z))] * S;
@@ -72,6 +73,25 @@ function found() {
   toast('It found you!', 2);
   strike();
 }
+// You took the key. From now on it knows, and it comes to where you stood.
+export function hunt() {
+  G.hunted = true;
+  if (M.state === 'asleep' || steps(M.x, M.z) < 9) {
+    // start it far enough away that you have time to move
+    const far = Object.keys(ROOMS)
+      .map(room)
+      .sort((a, b) => steps(b.x, b.z) - steps(a.x, a.z));
+    Object.assign(M, far[0]);
+  }
+  M.aware = M.rest = M.stun = 0;
+  M.knowsHide = false;
+  go('check', freeNear(P.x, P.z));
+}
+const steps = (x, z) => {
+  const me = freeNear(P.x, P.z),
+    it = freeNear(x, z);
+  return field(cell(me.x), cell(me.z))[I(cell(it.x), cell(it.z))];
+};
 export function gasped() {
   sfx.gasp();
   caption('You gasp for air', null, true);
@@ -135,7 +155,7 @@ function think(dt, d, sees) {
       return TUNE.monsterChase;
     }
     case 'check':
-      return TUNE.monsterCheck;
+      return G.hunted ? TUNE.huntedCheck : TUNE.monsterCheck;
     case 'approach':
       if (!P.hidden) go('listen', null);
       return TUNE.monsterRoam;
@@ -150,10 +170,12 @@ function think(dt, d, sees) {
         M.visits++;
         const names = Object.keys(ROOMS),
           near = names.slice().sort((a, b) => dist(room(a), P) - dist(room(b), P))[0];
-        M.goal = room(M.visits < 3 ? pickOne(['store', 'hall', 'crypt']) : Math.random() < 0.35 ? near : pickOne(names));
+        M.goal = room(
+          M.visits < 3 ? pickOne(['store', 'hall', 'crypt']) : Math.random() < (G.hunted ? 0.6 : 0.35) ? near : pickOne(names),
+        );
         M.path = null;
       }
-      return TUNE.monsterRoam;
+      return G.hunted ? TUNE.huntedRoam : TUNE.monsterRoam;
   }
   return 0;
 }
@@ -202,7 +224,7 @@ function arrive() {
 }
 
 export function monsterTick(dt) {
-  if (M.state === 'asleep') return;
+  if (M.state === 'asleep' || G.scare) return;
   M.growl -= dt;
   M.rest -= dt;
   const d = dist(M, P);

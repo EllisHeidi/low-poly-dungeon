@@ -1,6 +1,6 @@
 # Low Poly Dungeon
 
-A short first-person horror game for the browser. You are a locksmith, locked in behind your own locks, with something blind that hunts by sound.
+A short first-person horror game for the browser. You are a locksmith, locked in behind your own locks, with something blind that hunts by sound. There are two endings.
 
 ## Play it on your computer
 The game needs a small local web server, because browsers block code files opened by double-click.
@@ -14,7 +14,10 @@ There is nothing to build or install.
 | File | What it does |
 | --- | --- |
 | `js/config.js` | All the numbers that change how the game feels. Start here |
-| `js/main.js` | Menus, the story, and the loop that runs every frame |
+| `js/main.js` | The home screen, menus, and the loop that runs every frame |
+| `js/loading.js` | The loading screen: the bar and the tips |
+| `js/cinema.js` | The scenes you watch: the intro, dying, and both endings |
+| `js/guard.js`, `js/outside.js` | The guard in the intro, and the hillside at the end |
 | `js/state.js` | Shared data: the player, the monster, the game |
 | `js/map.js` | The dungeon as a grid of squares, and finding a way through it |
 | `js/world.js` | Renderer, lights, the torch in your hand, low-poly building tools |
@@ -24,7 +27,7 @@ There is nothing to build or install.
 | `js/actions.js` | Lockpicking, hiding, throwing stones, opening things |
 | `js/monster.js` | What the monster hears, sees and decides |
 | `js/beast.js` | The monster's body and how it moves |
-| `js/scares.js` | Background sounds, heartbeat and random surprises |
+| `js/scares.js` | Background sounds, heartbeat, random surprises, and the big scare when you take the key |
 | `js/sound.js` | Plays sounds from the right place in 3D |
 | `js/hud.js`, `js/input.js`, `js/view.js` | On-screen information, controls, and the camera |
 

@@ -7,7 +7,7 @@ export let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 } catch (e) {
-  $('go').textContent = 'This browser cannot show 3D graphics';
+  window.loading.fail('This browser cannot show 3D graphics');
   throw e;
 }
 export let ratio = Math.min(devicePixelRatio || 1, 1.5);
@@ -80,30 +80,46 @@ export class Builder {
   cyl(r1, r2, h, n, x, y, z, col, o) {
     return this.add(new THREE.CylinderGeometry(r1, r2, h, n), x, y, z, col, o);
   }
-  // A stone with worn, bevelled edges. The bevelled side faces +z.
+  // A rough-cut block. The side facing +z has a wide bevel and every corner is cut off a little differently.
   stone(w, h, d, x, y, z, col, o) {
-    const e = Math.min(0.05, w / 4, h / 4),
-      a = [
-        [-w / 2, -h / 2],
-        [w / 2, -h / 2],
-        [w / 2, h / 2],
-        [-w / 2, h / 2],
-      ],
-      ring = (k, zz) => a.map(([px, py]) => [px - Math.sign(px) * k, py - Math.sign(py) * k, zz]),
-      back = ring(0, -d / 2),
-      side = ring(0, d / 2 - e),
+    const e = Math.min(0.075, w / 4, h / 4),
+      most = Math.min(w, h) * 0.3,
+      cuts = [0, 1, 2, 3].map(() => (Math.random() < 0.6 ? rnd(0.03, 0.12) : 0.02)).map((c) => Math.min(c, most, o?.trim ?? 1)),
+      W2 = w / 2,
+      H2 = h / 2;
+    // eight points: two for each corner, going round
+    const ring = (k, zz) => {
+      const X = W2 - k,
+        Y = H2 - k,
+        [a, b, c, f] = cuts;
+      return [
+        [-X, -Y + a],
+        [-X + a, -Y],
+        [X - b, -Y],
+        [X, -Y + b],
+        [X, Y - c],
+        [X - c, Y],
+        [-X + f, Y],
+        [-X, Y - f],
+      ].map(([px, py]) => [px, py, zz]);
+    };
+    const side = ring(0, d / 2 - e),
       front = ring(e, d / 2),
+      back = ring(0, -d / 2),
       v = [];
-    const quad = (p, q, r, s) => v.push(...p, ...q, ...r, ...p, ...r, ...s);
-    quad(...front);
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      quad(side[i], side[j], front[j], front[i]);
-      quad(back[i], back[j], side[j], side[i]);
+    // the face is tilted a touch, so neighbouring stones catch the light differently
+    const tx = rnd(-0.03, 0.03),
+      ty = rnd(-0.03, 0.03);
+    for (const p of front) p[2] += (p[0] / w) * tx * 2 + (p[1] / h) * ty * 2;
+    for (let k = 1; k < 7; k++) v.push(...front[0], ...front[k], ...front[k + 1]);
+    for (let k = 0; k < 8; k++) {
+      const n = (k + 1) % 8;
+      v.push(...side[k], ...side[n], ...front[n], ...side[k], ...front[n], ...front[k]);
+      v.push(...back[k], ...back[n], ...side[n], ...back[k], ...side[n], ...side[k]);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    g.setIndex([...Array(v.length / 3).keys()]);
+    g.computeVertexNormals();
     return this.add(g, x, y, z, col, o);
   }
   build(parent, mat = stoneMat) {
@@ -121,17 +137,18 @@ export class Builder {
 }
 export const stoneMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c, fog: true });
-export const STONE = [0x766c58, 0x6b614f, 0x80755f, 0x5f5748, 0x746552], // walls of the rooms
-  COLD = [0x62748f, 0x566883, 0x6d809a, 0x4d5e78, 0x587277], // walls of the corridors
-  FLOOR = [0x5b5447, 0x50493e, 0x665d4e],
-  COLDFLOOR = [0x4c5a70, 0x435066, 0x566479],
+export const STONE = [0x7a6656, 0x6a5748, 0x8a725c, 0x5a4a42, 0x745c4c], // walls of the rooms
+  COLD = [0x4f6f93, 0x43607f, 0x5b7da3, 0x3a5573, 0x486a86], // walls of the corridors
+  FLOOR = [0x63503f, 0x544539, 0x705a46, 0x4b4038],
+  COLDFLOOR = [0x40587a, 0x374d6c, 0x4a658a],
   WOOD = 0x54402a,
   IRON = 0x34302f,
   BONE = 0xc9b88c;
 
 /* ---------- Lights ---------- */
-scene.add(new THREE.HemisphereLight(0x46639c, 0x1c130c, 0.4));
-export const torchLight = new THREE.PointLight(0xffa244, 0, 18, 1.35);
+export const skyLight = new THREE.HemisphereLight(0x4a5cb0, 0x1f1a38, 0.5);
+scene.add(skyLight);
+export const torchLight = new THREE.PointLight(0xffa65a, 0, 18, 1.35);
 torchLight.castShadow = true;
 torchLight.shadow.mapSize.set(512, 512);
 torchLight.shadow.bias = -0.004;
@@ -149,10 +166,10 @@ export const point = (c, i, x, y, z, d) => {
   scene.add(l);
   return l;
 };
-point(0x8dbdf0, 9, mid(24) - 0.2, 1.8, mid(17), 8);
+export const gateLight = point(0x8dbdf0, 9, mid(24) - 0.2, 1.8, mid(17), 8);
 // A few lights are shared: each frame they move to the lamps and corridors nearest to you, which keeps the game fast.
-export const warmLights = [0, 1, 2].map(() => point(0xff9a3a, 0, 0, 1, 0, 8)),
-  coldLights = [0, 1, 2].map(() => point(0x7db2f2, 0, 0, 1, 0, 8.5));
+export const warmLights = [0, 1, 2].map(() => point(0xff9440, 0, 0, 1, 0, 9)),
+  coldLights = [0, 1, 2].map(() => point(0x3f9dff, 0, 0, 1, 0, 9));
 
 /* ---------- Torch in your hand ---------- */
 export const hand = new THREE.Group();
@@ -232,3 +249,35 @@ export const flame = new THREE.Group();
 hand.add(flame);
 hand.scale.setScalar(0.9);
 hand.rotation.set(-0.05, 0, 0.16);
+
+// A soft glow round a flame. It always faces you.
+const glowMap = (() => {
+  const c = document.createElement('canvas'),
+    g = c.getContext('2d');
+  c.width = c.height = 128;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,190,100,.85)');
+  r.addColorStop(0.18, 'rgba(255,140,50,.38)');
+  r.addColorStop(0.5, 'rgba(255,100,20,.1)');
+  r.addColorStop(1, 'rgba(255,80,10,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+export function makeGlow(x, y, z, size, power = 0.7) {
+  const s = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowMap,
+      transparent: true,
+      opacity: power,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    }),
+  );
+  s.position.set(x, y, z);
+  s.scale.setScalar(size);
+  s.userData.power = power;
+  scene.add(s);
+  return s;
+}

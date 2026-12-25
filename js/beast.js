@@ -64,6 +64,7 @@ const halo = (() => {
   g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
+const eyes = [];
 for (const s of [-1, 1]) {
   const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), new THREE.MeshBasicMaterial({ color: 0xf4f8ff, fog: false }));
   eye.position.set(s * 0.075, 0.085, 0.235);
@@ -74,6 +75,7 @@ for (const s of [-1, 1]) {
   glow.scale.setScalar(0.24);
   glow.position.set(s * 0.078, 0.085, 0.27);
   J.head.add(glow);
+  eyes.push([eye, glow]);
 }
 for (let k = 0; k < 7; k++)
   meshOn(
@@ -110,6 +112,15 @@ for (const s of [-1, 1]) {
   meshOn(ft, new THREE.BoxGeometry(0.13, 0.06, 0.32), dark, 0, 0, 0.1);
 }
 
+// 0 = shut, 1 = wide open
+export function openEyes(k) {
+  for (const [eye, glow] of eyes) {
+    eye.visible = glow.visible = k > 0.02;
+    eye.scale.y = k;
+    glow.scale.set(0.24, 0.24 * (0.25 + 0.75 * k), 1);
+    glow.material.opacity = k;
+  }
+}
 export function poseBeast(speed, mode, t, gait) {
   const amp = clamp(speed / 3, 0, 1) * 0.6 + (speed > 0.1 ? 0.18 : 0),
     run = mode === 'chase' ? 1 : 0;

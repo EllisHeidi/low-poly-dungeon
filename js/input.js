@@ -17,10 +17,12 @@ export function captureMouse() {
     useDrag();
   }
 }
+export const looksByDragging = () => dragLook,
+  DRAG_HINT = 'Hold the mouse button and drag to look. G throws a stone';
 function useDrag() {
   if (dragLook) return;
   dragLook = true;
-  toast('Hold the mouse button and drag to look. G throws a stone', 5);
+  if (G.mode === 'play') toast(DRAG_HINT, 5);
 }
 export const letGo = () => {
   for (const k in keys) keys[k] = false;

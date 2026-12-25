@@ -1,18 +1,11 @@
 // Moves the camera, the lights and the monster's body each frame.
 import { rnd, clamp, angDiff, calm, dist } from './util.js';
 import { G, P, M } from './state.js';
-import { corridors, lamps, flames } from './dungeon.js';
-import { cam, torchLight, hand, flame, warmLights, coldLights, V } from './world.js';
-import { beast, J, poseBeast } from './beast.js';
+import { corridors, lamps, flames, dawn, shaft, grate, glows, beams, dust } from './dungeon.js';
+import { cam, torchLight, hand, flame, warmLights, coldLights, skyLight, gateLight, moon, V } from './world.js';
+import { beast, J, poseBeast, openEyes } from './beast.js';
+import { drawScare } from './scares.js';
 
-// Camera shots behind the title and the story: from, looking at, light, monster position and direction
-const SHOTS = [
-  { from: [7.3, 1.5, 36.4], at: [4.7, 1.4, 29], light: [8.6, 1.9, 35], beast: [7.05, 27.3, 0] },
-  { from: [4.4, 1.5, 32.2], at: [10.4, 0.9, 38], light: [6.2, 2.2, 34] },
-  { from: [43.4, 1.6, 33.4], at: [48.6, 1.4, 35.2], light: [43, 2, 34.4] },
-  { from: [21.5, 1.35, 22.6], at: [25.6, 1.75, 21.8], light: [20.4, 1.4, 24.6], beast: [25.2, 21.9, -1.75] },
-  { from: [6.9, 1.15, 33.5], at: [8.7, 0.75, 30.4], light: [6.4, 1.8, 33.2] },
-];
 // Move the shared lights to the nearest lamps. They fade with distance, so you never see one jump.
 function shareLights(lights, places, at, power) {
   const near = places.map((p) => [dist(p, at), p]).sort((a, b) => a[0] - b[0]);
@@ -22,19 +15,6 @@ function shareLights(lights, places, at, power) {
     l.position.set(p.x, p.y, p.z);
     l.intensity = (p.power ?? 1) * power * clamp((edge - d) / 2.5, 0, 1);
   });
-}
-function shot(t) {
-  const s = SHOTS[G.mode === 'title' ? 0 : G.shot + 1],
-    sway = calm ? 0 : Math.sin(t * 0.16) * 0.35;
-  cam.position.set(...s.from);
-  cam.lookAt(s.at[0], s.at[1], s.at[2] + sway);
-  torchLight.position.set(...s.light);
-  beast.visible = !!s.beast;
-  if (s.beast) {
-    beast.position.set(s.beast[0], 0, s.beast[1]);
-    beast.rotation.y = s.beast[2];
-    poseBeast(0, 'listen', t, 0);
-  }
 }
 export function dieTick(dt) {
   // it pulls you round to face it
@@ -54,24 +34,42 @@ export function dieTick(dt) {
     (Math.atan2(face.y - 0.08 - P.y, Math.max(0.3, Math.hypot(face.x - P.x, face.z - P.z))) - P.pitch) * Math.min(1, dt * 12);
 }
 export function viewTick(dt, t) {
-  const story = G.mode === 'title' || G.mode === 'intro',
-    near = story || M.state === 'asleep' ? 0 : clamp(1 - dist(M, P) / 8, 0, 1); // the flame shivers when it is close
+  const film = G.mode === 'film',
+    near = film || M.state === 'asleep' ? 0 : clamp(1 - dist(M, P) / 8, 0, 1); // the flame shivers when it is close
   const steady = 0.86 + Math.sin(t * 13) * 0.05 + Math.sin(t * 23.7) * 0.05 + Math.random() * (0.05 + near * 0.35) - near * 0.2,
     dim = G.gutter > 0 ? 0.12 + Math.random() * 0.25 : 1;
-  const want = story ? 30 * steady : P.torch ? 27 * steady * dim * clamp(0.45 + P.fuel * 4, 0.45, 1) : 0;
+  const want = film ? G.glow * steady : P.torch ? 27 * steady * dim * clamp(0.45 + P.fuel * 4, 0.45, 1) : 0;
   torchLight.intensity += (want - torchLight.intensity) * Math.min(1, dt * (dim < 1 ? 25 : 10));
-  hand.visible = !story && G.mode !== 'dying' && !P.hidden && !G.lock;
-  flame.visible = P.torch;
+  hand.visible = film ? G.hand : G.mode !== 'dying' && !P.hidden && !G.lock;
+  flame.visible = P.torch || film;
+  const held = flame.visible ? 1 : 0.06 + 0.2 * (1 - G.dark); // with the torch out you hardly see your own hand
+  hand.children.forEach((m) => m.isMesh && m.material.color.setScalar(held));
   flame.scale.set(1, (0.85 + steady * 0.25 + Math.sin(t * 17) * 0.09) * (dim < 1 ? 0.45 : 1), 1);
   flame.rotation.z = Math.sin(t * 7) * (0.09 + near * 0.2);
-  const lit = G.candlesOut <= 0;
+  const light = 1 - G.dark;
+  skyLight.intensity = 0.5 * Math.max(light, G.hunted && !G.scare ? 0.75 : 0.03);
+  gateLight.intensity = 9 * (G.hunted && !G.scare ? 1 : light);
+  moon.intensity = 70 * light;
+  dawn.material.color.setHex(0x9cc4ea).multiplyScalar(Math.max(light, G.hunted && !G.scare ? 1 : 0));
+  grate.visible = shaft.visible = light > 0.3;
+  beams.visible = dust.visible = light > 0.2;
+  if (!calm) dust.position.set(Math.sin(t * 0.11) * 0.25, Math.sin(t * 0.17) * 0.18, Math.cos(t * 0.13) * 0.25);
+  const lit = G.candlesOut <= 0 && light > 0.25;
   flames.forEach((f, i) => {
     f.visible = lit;
     f.scale.y = f.scale.x * (1 + Math.sin(t * 9 + i * 2) * 0.16);
   });
-  shareLights(warmLights, lamps, story ? cam.position : P, lit ? 1 + Math.sin(t * 8) * 0.12 : 0);
-  shareLights(coldLights, corridors, story ? cam.position : P, 17);
-  if (story) return shot(t);
+  glows.forEach((g, i) => {
+    g.visible = lit;
+    g.material.opacity = g.userData.power * (0.85 + Math.sin(t * 9 + i * 2) * 0.09 + Math.sin(t * 21 + i) * 0.06);
+  });
+  shareLights(warmLights, lamps, film ? cam.position : P, lit ? (1 + Math.sin(t * 8) * 0.12) * light : 0);
+  shareLights(coldLights, corridors, film ? cam.position : P, 17 * light);
+  if (film) {
+    hand.position.set(cam.aspect < 1 ? 0.13 : 0.27, -0.13, -0.42);
+    return; // cinema.js moves the camera
+  }
+  openEyes(1);
   const bob = calm ? 0 : Math.sin(P.bob * Math.PI * 2) * 0.018 * (P.moving / 2.5),
     s = G.shake;
   G.shake *= Math.exp(-dt * 5);
@@ -91,4 +89,5 @@ export function viewTick(dt, t) {
   beast.position.set(M.x, 0, M.z);
   beast.rotation.y = M.yaw;
   poseBeast(M.speed, M.stun > 0 ? 'chase' : M.speed < 0.2 && M.state !== 'chase' ? 'listen' : M.state, t, M.gait);
+  drawScare(t);
 }

@@ -40,12 +40,18 @@ Every recording is CC0 1.0 (public domain): free to use, also in games you sell,
 | tick | OpenGameArt, original file "ticking-clock/ticks/ticking clock - tick1.wav" |
 | pin | OpenGameArt, original file "fantasy-accessory-sfx-library/accessory/sfx/keyhole-lockbox-turn-03.wav" |
 | hiss | OpenGameArt, original file "steam-release-sounds/steam_hisses/steam hisses - Marker #1.wav" |
+| birds | OpenGameArt, original file "ambient-bird-sounds/birds-isaiah658_0.ogg" |
 
-Short clicks and chimes are made by code in `js/sound.js`.
+Short clicks, chimes and the chapel bell are made by code in `js/sound.js`.
+
+## Pictures
+| File | Source |
+| --- | --- |
+| images/loading.webp, images/home.webp | Pictures supplied by Heidi. The words and buttons drawn on them were removed, because the game draws its own. Write down here which tool made them before selling the game |
 
 ## Code and models
 - three.js 0.180 (MIT licence) draws the 3D graphics.
-- Fonts: Grenze Gotisch and Alegreya Sans (SIL Open Font License), from Google Fonts.
+- Fonts: Grenze, Grenze Gotisch and Alegreya Sans (SIL Open Font License), from Google Fonts.
 - All 3D models are made by code. No downloaded models.
 
 ## Use of AI

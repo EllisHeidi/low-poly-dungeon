@@ -11,8 +11,8 @@ function makeChest() {
   const o = new THREE.Group();
   scene.add(o);
   const b = new Builder(),
-    plank = 0x6a4426,
-    brass = 0xa8712a;
+    plank = 0x8a5a2e,
+    brass = 0xd6a040;
   b.box(0.98, 0.46, 0.62, 0, 0.25, 0, 0x2a1c10, { shade: 0 }).box(0.84, 0.02, 0.5, 0, 0.485, 0, 0x0b0808, { shade: 0 });
   for (let k = 0; k < 4; k++) b.box(1, 0.112, 0.65, 0, 0.065 + k * 0.12, 0, plank, { wob: 0.004 });
   for (const s of [-0.45, 0.45]) {
@@ -124,7 +124,7 @@ export const notes = NOTES.map(([[x, z], f, text], i) => {
   b.box(0.42, 0.56, 0.02, 0, 0, 0, 0xcdb888, { wob: 0.015, shade: 0.04 });
   for (let k = 0; k < 6; k++) b.box(rnd(0.16, 0.3), 0.018, 0.01, rnd(-0.03, 0.03), 0.19 - k * 0.075, 0.018, 0x4a3420);
   b.build(o);
-  o.position.set(mid(x) - Math.sin(a) * (S / 2 - 0.1), 1.5, mid(z) - Math.cos(a) * (S / 2 - 0.1));
+  o.position.set(mid(x) - Math.sin(a) * (S / 2 - 0.19), 1.5, mid(z) - Math.cos(a) * (S / 2 - 0.19));
   o.rotation.set(0, a, rnd(-0.06, 0.06));
   o.children.forEach((m) => {
     m.material = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a2c18 });

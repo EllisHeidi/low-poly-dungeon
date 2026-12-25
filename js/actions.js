@@ -1,0 +1,284 @@
+// Everything the player can do with a key press, plus the lockpicking.
+import * as THREE from './three.js';
+import { $, clamp, angDiff, calm, touchy } from './util.js';
+import { TUNE } from './config.js';
+import { G, P, M, keys } from './state.js';
+import { I, cell, tall } from './map.js';
+import { scene, cam, V } from './world.js';
+import { chests, cabinets, notes, gate, gateBox, gateObj } from './objects.js';
+import { sfx, caption } from './sound.js';
+import { toast, showGoal, showNote } from './hud.js';
+import { makeNoise, wake } from './monster.js';
+
+export function nearest() {
+  if (P.hidden) return { type: 'out' };
+  let best = null,
+    closest = 2.1;
+  const fx = -Math.sin(P.yaw),
+    fz = -Math.cos(P.yaw);
+  for (const t of [...chests, ...cabinets, ...notes, gate]) {
+    if ((t.type === 'chest' || t.type === 'gate') && t.state !== 'locked') continue;
+    const dx = t.x - P.x,
+      dz = t.z - P.z,
+      d = Math.hypot(dx, dz) + (t.type === 'note' ? 0.25 : 0);
+    if (d < closest && (dx * fx + dz * fz) / d > 0.55) {
+      closest = d;
+      best = t;
+    }
+  }
+  return best;
+}
+export function use() {
+  if (G.mode !== 'play') return;
+  if (G.lock) return setPin();
+  if (G.note) return showNote(null);
+  if (P.hidden) return leaveHide();
+  const t = nearest();
+  if (!t) return;
+  if (t.type === 'chest') openLock(t);
+  else if (t.type === 'hide') hide(t);
+  else if (t.type === 'note') {
+    t.read = true;
+    sfx.paper();
+    showNote(t);
+  } else if (!P.key) {
+    sfx.chains(gate);
+    makeNoise(gate.x, gate.z, 8);
+    toast('Locked. The key is in one of the chests');
+  } else {
+    gate.state = 'opening';
+    wake();
+    sfx.gate({ x: gate.x, y: 1.5, z: gate.z });
+    caption('The gate screams open', gate, true);
+    makeNoise(gate.x, gate.z, TUNE.noiseGate);
+    toast('The gate is opening. It heard that!', 4);
+    showGoal();
+  }
+}
+
+/* Hiding */
+function hide(t) {
+  M.knowsHide = M.state === 'chase' && M.lost < 0.7;
+  P.hidden = t;
+  P.wasTorch = P.torch;
+  P.torch = false;
+  P.x = t.x;
+  P.z = t.z;
+  P.yaw = t.face + Math.PI;
+  P.pitch = 0;
+  P.sneak = false;
+  $('slats').hidden = false;
+  sfx.door();
+  makeNoise(t.x, t.z, 3.5);
+  toast(M.knowsHide ? 'It saw you get in!' : 'Hidden. If it comes close, hold your breath', 2.6);
+}
+export function leaveHide(forced) {
+  const t = P.hidden;
+  P.x = t.x + Math.sin(t.face) * 0.95;
+  P.z = t.z + Math.cos(t.face) * 0.95;
+  P.hidden = null;
+  P.holding = false;
+  $('slats').hidden = true;
+  if (P.wasTorch && P.fuel > 0) P.torch = true;
+  if (!forced) sfx.door();
+}
+
+/* Torch, bandages and stones */
+export function toggleTorch() {
+  if (P.hidden || G.mode !== 'play') return;
+  if (!P.torch && P.fuel <= 0) return toast('Your torch is empty. Look for oil');
+  P.torch = !P.torch;
+  P.torch ? sfx.light() : sfx.snuff();
+}
+export function heal() {
+  if (G.mode !== 'play') return;
+  if (!P.bandages) return toast('You have no bandages', 1.5);
+  if (P.hp >= 3) return toast('You are not hurt', 1.5);
+  P.bandages--;
+  P.hp++;
+  sfx.cloth();
+  toast('You feel better', 1.5);
+}
+const stoneShape = new THREE.IcosahedronGeometry(0.07, 0),
+  stoneLook = new THREE.MeshLambertMaterial({ color: 0x9a96a6 });
+export function throwStone() {
+  if (G.mode !== 'play' || G.lock || P.hidden) return;
+  if (!P.stones) return toast('You have no stones', 1.5);
+  P.stones--;
+  const m = new THREE.Mesh(stoneShape, stoneLook);
+  m.position.copy(cam.position);
+  scene.add(m);
+  G.stones.push({
+    m,
+    v: cam
+      .getWorldDirection(V())
+      .multiplyScalar(11)
+      .add(V(0, 2, 0)),
+    age: 0,
+    hits: 0,
+  });
+  sfx.throw();
+}
+export function stonesTick(dt) {
+  for (const s of [...G.stones]) {
+    s.age += dt;
+    const p = s.m.position;
+    if (!s.rest) {
+      s.v.y -= 13 * dt;
+      s.m.rotation.x += dt * 9;
+      for (const a of ['x', 'z']) {
+        const old = p[a];
+        p[a] += s.v[a] * dt;
+        if (tall[I(cell(p.x), cell(p.z))] || (!gateBox.off && Math.abs(p.x - gateBox.x) < 0.15 && cell(p.z) === 17)) {
+          p[a] = old;
+          s.v[a] *= -0.3;
+          land(s);
+        }
+      }
+      p.y += s.v.y * dt;
+      if (p.y > 2.9 && s.v.y > 0) s.v.y = 0;
+      if (p.y < 0.07) {
+        p.y = 0.07;
+        land(s);
+        if (Math.abs(s.v.y) < 1.5) s.rest = true;
+        s.v.y *= -0.3;
+        s.v.x *= 0.5;
+        s.v.z *= 0.5;
+      }
+    }
+    if (s.rest && s.age > 1 && Math.hypot(p.x - P.x, p.z - P.z) < 0.8 && !P.hidden) {
+      scene.remove(s.m);
+      G.stones.splice(G.stones.indexOf(s), 1);
+      P.stones++;
+      toast('Picked up a stone', 1.2);
+    }
+  }
+}
+function land(s) {
+  if (s.hits++) return;
+  const p = s.m.position,
+    mine = G.noise;
+  sfx.stone({ x: p.x, y: p.y, z: p.z });
+  caption('Stone clatters', p);
+  makeNoise(p.x, p.z, TUNE.noiseStone);
+  G.noise = mine;
+}
+
+/* Lockpicking: turn the pick, listen for the bright click, set the pin */
+const width = (c) => TUNE.pinWidth[c.pins] * (c.easy ? 1.6 : 1);
+function openLock(c) {
+  G.lock = { c, angle: 0, notch: 0, on: false, cool: 0.25 };
+  P.sneak = true;
+  $('lock').hidden = false;
+  drawPins();
+  $('lockmsg').innerHTML =
+    (c.easy ? 'Dull ticks mean keep turning. A bright click means you found it.<br>' : '') +
+    (touchy
+      ? 'Drag to turn the pick. Tap Use at the bright click.'
+      : 'Turn the pick with the mouse. Press <b>E</b> at the bright click. <b>S</b> steps back.');
+}
+const drawPins = () =>
+  ($('pins').innerHTML = [0, 1, 2]
+    .map(
+      (i) =>
+        `<circle cx="${-22 + i * 22}" cy="58" r="7" fill="${i < G.lock.c.pins ? '#ff9d45' : '#15141a'}" stroke="#6b6873" stroke-width="2"/>`,
+    )
+    .join(''));
+export function closeLock() {
+  G.lock = null;
+  $('lock').hidden = true;
+}
+export function turnPick(d) {
+  if (G.lock) G.lock.angle = clamp(G.lock.angle + d, -85, 85);
+}
+export function lockTick(dt) {
+  const L = G.lock,
+    c = L.c;
+  L.cool -= dt;
+  turnPick(((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) * 38 * dt);
+  if (keys.KeyS || keys.ArrowDown) return closeLock();
+  const off = Math.abs(L.angle - c.sweet[c.pins]),
+    w = width(c),
+    on = off < w,
+    notch = Math.round(L.angle / 9);
+  if (on && !L.on) {
+    sfx.click();
+    caption('Bright click', null, true);
+  } else if (notch !== L.notch && !on) sfx.tick();
+  L.notch = notch;
+  L.on = on;
+  const strong = $('caps').checked || c.easy ? 0.65 : 0.28;
+  $('glow').setAttribute('opacity', on ? strong : clamp(1 - (off - w) / 14, 0, 1) * strong * 0.3);
+  $('pick').setAttribute('transform', `rotate(${L.angle + (on && !calm ? Math.sin(performance.now() / 28) * 0.9 : 0)})`);
+  P.yaw += angDiff(Math.atan2(-(c.x - P.x), -(c.z - P.z)), P.yaw) * Math.min(1, dt * 6);
+  P.pitch += (-0.5 - P.pitch) * Math.min(1, dt * 6);
+}
+export function setPin() {
+  const L = G.lock;
+  if (!L || L.cool > 0) return;
+  const c = L.c;
+  L.cool = 0.35;
+  if (Math.abs(L.angle - c.sweet[c.pins]) < width(c)) {
+    c.pins++;
+    L.on = false;
+    sfx.pin();
+    drawPins();
+    if (c.pins === 3) {
+      c.state = 'opening';
+      c.padlock.visible = false;
+      closeLock();
+      sfx.creak({ x: c.x, y: 0.5, z: c.z });
+      caption('The lid creaks loudly', null, true);
+      makeNoise(c.x, c.z, TUNE.noiseChest);
+    }
+  } else {
+    sfx.scrape();
+    caption('The pick scrapes loudly', null, true);
+    G.shake = calm ? 0 : 0.02;
+    makeNoise(c.x, c.z, TUNE.noiseScrape);
+    if (c.easy) toast('Too early. Wait for the bright click', 2);
+  }
+}
+export function chestTick(c, dt) {
+  if (c.state !== 'opening') return;
+  c.t += dt;
+  const k = clamp(c.t / 1.6, 0, 1);
+  c.lid.rotation.x = -1.9 * k * k * (3 - 2 * k);
+  c.shine.visible = k > 0.3 && k < 1;
+  c.shine.rotation.y += dt * 3;
+  c.shine.position.y = 0.56 + k * 0.2;
+  if (k < 1) return;
+  c.state = 'open';
+  P.opened++;
+  const l = c.loot,
+    got = [];
+  if (l.key) {
+    P.key = true;
+    got.push('the gate key');
+  }
+  if (l.oil) {
+    P.fuel = Math.min(1, P.fuel + TUNE.oilSeconds / TUNE.torchSeconds);
+    got.push('lamp oil');
+  }
+  if (l.bandages) {
+    P.bandages += l.bandages;
+    got.push('a bandage');
+  }
+  if (l.stones) {
+    P.stones += l.stones;
+    got.push(l.stones > 1 ? l.stones + ' stones' : 'a stone');
+  }
+  l.key ? sfx.key() : sfx.loot();
+  toast(`You found ${got.join(' and ')}${l.key ? '!' : ''}`, 4);
+  showGoal();
+  if (c.easy) G.wakeIn = 4.5;
+}
+export function gateTick(dt) {
+  if (gate.state !== 'opening') return;
+  gate.t += dt;
+  gateObj.position.y = clamp(gate.t / 4, 0, 1) * 2.7;
+  if (gate.t >= 4) {
+    gate.state = 'open';
+    gateBox.off = true;
+  }
+}

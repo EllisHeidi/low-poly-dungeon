@@ -1,0 +1,37 @@
+# Low Poly Dungeon
+
+A short first-person horror game for the browser. You are a locksmith, locked in behind your own locks, with something blind that hunts by sound.
+
+## Play it on your computer
+The game needs a small local web server, because browsers block code files opened by double-click.
+
+1. Open this folder in VS Code and install the free "Live Server" extension.
+2. Right-click `index.html` and choose **Open with Live Server**.
+
+There is nothing to build or install.
+
+## How the code is organised
+| File | What it does |
+| --- | --- |
+| `js/config.js` | All the numbers that change how the game feels. Start here |
+| `js/main.js` | Menus, the story, and the loop that runs every frame |
+| `js/state.js` | Shared data: the player, the monster, the game |
+| `js/map.js` | The dungeon as a grid of squares, and finding a way through it |
+| `js/world.js` | Renderer, lights, the torch in your hand, low-poly building tools |
+| `js/dungeon.js` | Walls, arches, floors and scenery |
+| `js/objects.js` | Chests, cabinets, the gate, notes, and where they go each game |
+| `js/player.js` | Walking, running, sneaking, holding your breath |
+| `js/actions.js` | Lockpicking, hiding, throwing stones, opening things |
+| `js/monster.js` | What the monster hears, sees and decides |
+| `js/beast.js` | The monster's body and how it moves |
+| `js/scares.js` | Background sounds, heartbeat and random surprises |
+| `js/sound.js` | Plays sounds from the right place in 3D |
+| `js/hud.js`, `js/input.js`, `js/view.js` | On-screen information, controls, and the camera |
+
+## How the main ideas work
+- **Hearing.** Each noise has a distance. The game measures the walking distance from the noise to the monster along the corridors, so walls matter. If it is within reach, the monster goes to look.
+- **The monster's brain** is a state machine: roam, check a noise, listen, approach a cabinet, sniff, chase.
+- **Finding a way.** A breadth-first search gives every square its distance to the target. The monster walks to lower numbers and cuts corners where it can walk in a straight line.
+- **Speed.** Scenery is joined into a few large meshes, and six shared lights move to the lamps nearest the player.
+
+See [CREDITS.md](CREDITS.md) for sounds, licences and how AI was used.

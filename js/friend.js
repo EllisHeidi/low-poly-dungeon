@@ -21,7 +21,7 @@ function build() {
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(s * 0.1, HIP, 0);
-    new Builder()
+    new Builder({ kind: 'cloth' })
       .box(0.15, 0.46, 0.17, 0, -0.22, 0, 0x2b2420, { wob: 0.01 })
       .box(0.13, 0.34, 0.15, 0, -0.58, 0, LEATHER, { wob: 0.01 })
       .box(0.14, 0.09, 0.27, 0, -0.77, 0.05, 0x1c120b)
@@ -29,7 +29,7 @@ function build() {
     all.add(leg);
     legs.push(leg);
   }
-  new Builder()
+  new Builder({ kind: 'cloth' })
     .cyl(0.2, 0.3, 0.6, 7, 0, 0.98, 0, CLOAK, { wob: 0.02 })
     .cyl(0.25, 0.21, 0.38, 7, 0, 1.33, 0, CLOAK, { wob: 0.015 })
     .box(0.2, 0.34, 0.05, 0, 1.25, 0.2, SHIRT, { wob: 0.01 })
@@ -48,12 +48,15 @@ function build() {
   const arm = new THREE.Group(),
     stick = new THREE.Group();
   arm.position.set(0.27, 1.42, 0);
-  new Builder()
+  new Builder({ kind: 'cloth' })
     .cyl(0.05, 0.06, 0.36, 5, 0.02, -0.13, 0.1, CLOAK, { rx: -0.75 })
     .cyl(0.04, 0.05, 0.3, 5, 0.03, -0.16, 0.33, SHIRT, { rx: 0.9 + Math.PI })
     .box(0.07, 0.08, 0.08, 0.03, -0.07, 0.46, SKIN)
     .build(arm);
-  new Builder().cyl(0.022, 0.018, 0.46, 6, 0, 0.06, 0, 0x5a2a12).cyl(0.05, 0.036, 0.09, 7, 0, 0.29, 0, 0x2b211c).build(stick);
+  new Builder({ kind: 'cloth' })
+    .cyl(0.022, 0.018, 0.46, 6, 0, 0.06, 0, 0x5a2a12)
+    .cyl(0.05, 0.036, 0.09, 7, 0, 0.29, 0, 0x2b211c)
+    .build(stick);
   stick.position.set(0.03, -0.05, 0.47);
   const fire = makeFlame(1);
   fire.position.y = 0.34;

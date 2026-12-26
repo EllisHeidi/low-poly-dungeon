@@ -1,6 +1,7 @@
 // Moves the camera, the lights and the monster's body each frame.
 import { rnd, clamp, angDiff, calm, dist } from './util.js';
 import { TUNE } from './config.js';
+import { POLY, clock } from './look.js';
 import { G, P, M } from './state.js';
 import { corridors, lamps, flames, dawn, entryLight, shaft, grate, glows, beams, dust } from './dungeon.js';
 import { cam, torchLight, hand, flame, warmLights, coldLights, skyLight, gateLight, moon, V } from './world.js';
@@ -42,6 +43,7 @@ export function dieTick(dt) {
 }
 let rage = 0;
 export function viewTick(dt, t) {
+  clock.value = t;
   const film = G.mode === 'film',
     near = film || M.state === 'asleep' ? 0 : clamp(1 - dist(M, P) / 8, 0, 1); // the flame shivers when it is close
   const steady = 0.86 + Math.sin(t * 13) * 0.05 + Math.sin(t * 23.7) * 0.05 + Math.random() * (0.05 + near * 0.35) - near * 0.2,
@@ -59,7 +61,7 @@ export function viewTick(dt, t) {
   if (spark && !film) torchLight.intensity = 2.5 + Math.random() * 2;
   hand.rotation.set(-0.05 - dip * 0.55, dip * 0.25, 0.16 + dip * (act?.lighting ? 0.35 + Math.sin(t * 34) * 0.05 : 0.7));
   const held = spark ? 0.5 : flame.visible ? 1 : 0.06 + 0.2 * (1 - G.dark); // with the torch out you hardly see your own hand
-  hand.children.forEach((m) => m.isMesh && m.material.color.setScalar(held));
+  hand.children.forEach((m) => m.isMesh && m.material.color.setScalar(POLY ? held : held * 1.7));
   flame.scale.set(1, (0.85 + steady * 0.25 + Math.sin(t * 17) * 0.09) * (dim < 1 ? 0.45 : 1), 1);
   flame.rotation.z = Math.sin(t * 7) * (0.09 + near * 0.2);
   const light = 1 - G.dark;

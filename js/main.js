@@ -4,6 +4,8 @@ import { TUNE } from './config.js';
 import { G, P, M, keys } from './state.js';
 import { mid } from './map.js';
 import { renderer, scene, cam, torchLight, lowerQuality } from './world.js';
+import { draw } from './shine.js';
+import { LOOK, picturesArrived } from './look.js';
 import { gate, chests, notes, newLayout } from './objects.js';
 import { startSound, pauseSound, setVolume, hush, hear, sfx, captionTick, soundsArrived } from './sound.js';
 import { drawHud, hudTick, toast, hideToast, showGoal, showNote } from './hud.js';
@@ -211,6 +213,9 @@ const remember = (id, fallback, apply) => {
 remember('caps', 'false');
 remember('volume', '80', (v) => setVolume(v / 100));
 remember('brightness', '100', (v) => (renderer.toneMappingExposure = (EXPOSURE * v) / 100));
+remember('look', LOOK);
+$('look').addEventListener('change', () => ($('looknote').hidden = $('look').value === LOOK));
+$('lookgo').onclick = () => location.replace(location.pathname); // the dungeon is built again with the new graphics
 remember('micsense', '100');
 remember('phones', 'true');
 remember('speed', '100', (v) => (settings.speed = v / 100));
@@ -361,7 +366,7 @@ function frame(t) {
   if (!document.hidden) micTick(Math.min(real, 0.1));
   if (G.mode === 'pause' || G.mode === 'title' || document.hidden) return;
   step(Math.min(real, 0.05));
-  renderer.render(scene, cam);
+  draw();
   if (real < 0.25) {
     slow += real;
     if (++frames === 90) {
@@ -371,7 +376,7 @@ function frame(t) {
   } // slower computers get simpler graphics
 }
 newGame();
-window.dungeon = { G, P, M, TUNE, keys, step, roll, render: () => renderer.render(scene, cam) }; // handy for testing in the browser console
+window.dungeon = { G, P, M, TUNE, keys, step, roll, render: () => draw() }; // handy for testing in the browser console
 requestAnimationFrame((t) => {
   last = t;
   frame(t);
@@ -380,9 +385,9 @@ requestAnimationFrame((t) => {
 /* The loading screen (js/loading.js) fills up as the sounds arrive, then the home screen fades in */
 const { progress, whenFull } = window.loading;
 viewTick(0.01, 0);
-renderer.render(scene, cam); // drawing once now avoids a stutter when you press Play
+draw(); // drawing once now avoids a stutter when you press Play
 progress(0.4); // the code and the dungeon itself are ready by now
-soundsArrived((k) => progress(0.4 + k * 0.6)).then(() => {
+Promise.all([soundsArrived((k) => progress(0.4 + k * 0.55)), picturesArrived().then(draw)]).then(() => {
   progress(1);
   keepForOffline();
 });

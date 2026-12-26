@@ -1,5 +1,8 @@
 # Credits and licences
 
+## Surfaces
+The pictures in `images/surfaces/` were made for this game by Claude with a script: patterns of noise for the bumps, cracks, wood grain, wrinkles and waves. Stone and metal also use photos from ambientCG (https://ambientcg.com), CC0 1.0: a concrete, a dirty plaster and a rusty metal. The photos came through the GitHub copy `itz019/tls-textures`, which gives ambientCG and CC0 as the source, so look up the originals before selling the game.
+
 ## Sounds
 Every recording is CC0 1.0 (public domain): free to use, also in games you sell, with no credit needed. The recordings came through the npm package `game-sound-effects` 0.2.6, which trimmed and levelled them. We take the CC0 label from that package and its source list, so check the original page before selling the game.
 

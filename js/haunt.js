@@ -22,7 +22,7 @@ export const haunt = H0; // for testing
 /* ---------- A person who is not there ---------- */
 const figure = new THREE.Group();
 {
-  const b = new Builder(),
+  const b = new Builder({ kind: 'cloth' }),
     c = 0x0b0a0c;
   b.cyl(0.15, 0.3, 1.15, 6, 0, 0.62, 0, c, { wob: 0.03 }).cyl(0.2, 0.17, 0.5, 6, 0, 1.38, 0, c, { wob: 0.02 });
   b.add(new THREE.IcosahedronGeometry(0.13, 0), 0.03, 1.74, 0.04, c, { rz: 0.4 }); // its head hangs to one side

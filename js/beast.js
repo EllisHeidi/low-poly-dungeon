@@ -1,11 +1,16 @@
 import * as THREE from './three.js';
 import { clamp } from './util.js';
 import { scene } from './world.js';
+import { REAL, POLY, picture } from './look.js';
 
+// pictures of old, wrinkled skin
+const hide = POLY ? null : { color: picture('skin-color'), normal: picture('skin-normal'), rough: picture('skin-rough') };
 /* ---------- The Listener: tall, bent over, with arms that reach the floor and a mouth like a beak.
    Built from Heidi's design sheet. ---------- */
 export const mat = (color, more) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.78, flatShading: true, side: THREE.DoubleSide, ...more });
+  !POLY
+    ? skinned(color, more)
+    : new THREE.MeshStandardMaterial({ color, roughness: 0.78, flatShading: true, side: THREE.DoubleSide, ...more });
 const skin = mat(0x5e5358, { emissive: 0x05060a }),
   dark = mat(0x4a3c42, { emissive: 0x040508 }),
   plate = mat(0x4f454b, { emissive: 0x040508 }),
@@ -18,8 +23,131 @@ export const joint = (par, x, y, z) => {
   par.add(g);
   return g;
 };
+function skinned(color, more) {
+  const c = new THREE.Color(color).multiplyScalar(1.55),
+    hard = [0x3a2d30, 0x8d7f74, 0xb5a78e, 0x9aa4ad].includes(color);
+  const wet = REAL ? { clearcoat: hard ? 0.5 : 0.32, clearcoatRoughness: 0.34 } : {}, // a damp film on its skin
+    Kind = REAL ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const m = new Kind({
+    side: THREE.DoubleSide,
+    map: hide.color,
+    normalMap: hide.normal,
+    roughnessMap: hide.rough,
+    normalScale: new THREE.Vector2(hard ? 0.35 : 1.25, hard ? 0.35 : 1.25),
+    ...more,
+    flatShading: false,
+    roughness: hard ? 0.7 : 1,
+    color: c,
+    ...wet,
+  });
+  // a little red light comes through thin skin at the edges
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=rim*reflectedLight.directDiffuse*vec3(.9,.25,.16);\n#include <opaque_fragment>',
+    );
+  };
+  return m;
+}
+let seed = 1;
+// the same body part with a smooth, muscled surface
+function flesh(par, rings, material, turn) {
+  const N = REAL ? 26 : 12, // points round it
+    R = rings.map(([y, w, d, x = 0, z = 0]) => [y, w, d, x, z]),
+    long = Math.abs(R.at(-1)[0] - R[0][0]),
+    big = Math.max(...R.map((q) => q[1])),
+    rows = [],
+    id = seed++ * 1.7;
+  // limbs stay thick at the joints, so that they run into each other
+  if (long > 0.3)
+    for (const [e, n] of [
+      [0, 1],
+      [R.length - 1, R.length - 2],
+    ])
+      if (R[e][1] > 0.03) for (const j of [1, 2]) R[e][j] = Math.max(R[e][j], R[n][j] * 0.86);
+  // round off both ends
+  const cap = (q, dir) =>
+    [0.9999, 0.85, 0.5, 0.0].map((k, i) => {
+      const s = Math.sqrt(1 - k * k);
+      return [q[0] + dir * k * Math.min(q[1], q[2], long * 0.3) * 0.75, q[1] * s, q[2] * s, q[3], q[4]];
+    });
+  const down = R.at(-1)[0] < R[0][0] ? 1 : -1;
+  rows.push(...cap(R[0], down).slice(0, 3));
+  const at = (i) => R[Math.max(0, Math.min(R.length - 1, i))];
+  const steps = (long > 0.3 ? 7 : 4) >> (REAL ? 0 : 1);
+  for (let i = 0; i + 1 < R.length; i++)
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps,
+        [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      rows.push(
+        b.map((_, j) => {
+          const v =
+            0.5 *
+            (2 * b[j] +
+              (c[j] - a[j]) * t +
+              (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t +
+              (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3);
+          return j === 1 || j === 2 ? Math.max(v, Math.min(b[j], c[j]) * 0.92) : v;
+        }),
+      );
+    }
+  rows.push(R.at(-1), ...cap(R.at(-1), -down).slice(0, 3).reverse());
+  const pos = [],
+    uv = [],
+    idx = [],
+    turns = Math.max(1, Math.round((big * 2 * Math.PI) / 0.42));
+  const amp = big > 0.03 ? 1 : 0.35;
+  rows.forEach(([y, w, d, x, z], r) => {
+    for (let k = 0; k <= N; k++) {
+      const a = turn + (k / N) * Math.PI * 2,
+        // sinews run along the limb, and soft folds go across it
+        sin = Math.sin(a * 5 + id + Math.sin(y * 7 + id) * 1.1) * 0.05 + Math.sin(a * 9 - id * 2 + y * 6) * 0.022,
+        fold = Math.sin(y * 46 + Math.sin(a * 2 + id) * 1.6) * 0.014,
+        lump = Math.sin(a * 2 + y * 9 + id * 3) * 0.05,
+        q = 1 + (sin + fold + lump) * amp;
+      pos.push(x + Math.sin(a) * w * q, y, z + Math.cos(a) * d * q);
+      uv.push((k / N) * turns, y / 0.42 + id);
+      if (r && k < N) {
+        const b = r * (N + 1) + k,
+          c = b - N - 1;
+        idx.push(c, c + 1, b + 1, c, b + 1, b);
+      }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const n = g.attributes.normal;
+  // no visible seam where the two edges meet, and the outside is the outside
+  for (let r = 0; r < rows.length; r++) {
+    const i = r * (N + 1),
+      j = i + N,
+      v = [n.getX(i) + n.getX(j), n.getY(i) + n.getY(j), n.getZ(i) + n.getZ(j)],
+      L = Math.hypot(...v) || 1;
+    n.setXYZ(i, ...v.map((q) => q / L));
+    n.setXYZ(j, ...v.map((q) => q / L));
+  }
+  let facing = 0;
+  for (let r = 3; r < rows.length - 3; r++) {
+    const i = r * (N + 1) + 5,
+      a = turn + (5 / N) * Math.PI * 2;
+    facing += n.getX(i) * Math.sin(a) + n.getZ(i) * Math.cos(a);
+  }
+  if (facing < 0) {
+    const ix = g.index.array;
+    for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  }
+  const m = new THREE.Mesh(g, material);
+  m.castShadow = m.receiveShadow = true;
+  par.add(m);
+  return m;
+}
 // A faceted body part. Each ring is [y, width, depth, x, z]: how wide it is there, and where its middle lies
 export function part(par, rings, material, sides = 6, turn = 0) {
+  if (!POLY) return flesh(par, rings, material, turn);
   const v = [],
     ring = ([y, w, d, x = 0, z = 0]) =>
       Array.from({ length: sides }, (_, k) => {
@@ -43,7 +171,11 @@ export function part(par, rings, material, sides = 6, turn = 0) {
   par.add(m);
   return m;
 }
+const bone = !POLY ? mat(0x8d7f74, { roughness: 0.6 }) : null;
+if (bone) bone.color.multiplyScalar(0.55);
 const spike = (par, x, y, z, long, wide, rx, rz = 0, material = plate) => {
+  if (!POLY && material === plate) material = bone;
+  if (bone && material === bone) wide *= 0.72;
   const m = part(
     par,
     [
@@ -160,8 +292,9 @@ for (const s of [-1, 1]) {
     skin,
     4,
   );
-  brow.position.set(s * 0.088, 0.058, 0.158);
+  brow.position.set(s * 0.088, 0.058, !POLY ? 0.143 : 0.158);
   brow.rotation.set(0.2, 0, -s * 1.15);
+  if (!POLY) brow.scale.set(1.5, 0.85, 1);
 }
 part(
   J.head,
@@ -195,6 +328,10 @@ export function makeEye(parent, x, y, z, turn, tilt, size = 1) {
   ball.scale.set(1, 0.78, 0.5);
   ball.rotation.z = tilt;
   dot.position.z = 0.022 * size;
+  if (!POLY) {
+    ball.geometry = new THREE.SphereGeometry(0.043 * size, 24, 16);
+    dot.geometry = new THREE.SphereGeometry(0.008 * size, 12, 8);
+  }
   glow.position.z = 0.05 * size;
   eye.add(ball, dot, glow);
   eye.position.set(x, y, z);
@@ -213,8 +350,8 @@ export function setEye({ eye, ball, dot, glow, size }, open, rage) {
   ball.material.color.lerpColors(BLACK, RED, rage);
   dot.material.color.lerpColors(WHITE, HOT, rage);
   glow.material.color.lerpColors(WHITE, RED, rage);
-  glow.material.opacity = open * (0.4 + rage * 0.6);
-  glow.scale.setScalar((0.15 + rage * 0.21) * size);
+  glow.material.opacity = open * ((!POLY ? 0.14 : 0.4) + rage * 0.6);
+  glow.scale.setScalar((!POLY ? 0.13 + rage * 0.07 : 0.15 + rage * 0.21) * size);
 }
 const eyes = [-1, 1].map((s) => makeEye(J.head, s * 0.082, 0.02, 0.2, s * 0.4, s * 0.42));
 // long uneven fangs round the snout

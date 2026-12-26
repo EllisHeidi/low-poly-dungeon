@@ -10,7 +10,7 @@ outside.visible = false;
 scene.add(outside);
 export const HAZE = 0xe3b48c;
 
-const B = new Builder(),
+const B = new Builder({ plain: true }),
   GRASS = [0x5f6f3c, 0x566838, 0x6b7842, 0x4e6136];
 // ground: flat near the path, rolling further away
 const rise = (x, z) => {

@@ -12,7 +12,7 @@ const CLOTH = 0x2c2226,
 for (const s of [-1, 1]) {
   const leg = new THREE.Group();
   leg.position.set(s * 0.12, hip, 0);
-  new Builder()
+  new Builder({ kind: 'cloth' })
     .box(0.17, 0.5, 0.19, 0, -0.24, 0, CLOTH, { wob: 0.01 })
     .box(0.15, 0.36, 0.17, 0, -0.62, 0, LEATHER, { wob: 0.01 })
     .box(0.16, 0.1, 0.3, 0, -0.81, 0.06, 0x20140d)
@@ -20,7 +20,7 @@ for (const s of [-1, 1]) {
   guard.add(leg);
   legs.push(leg);
 }
-new Builder()
+new Builder({ kind: 'cloth' })
   .cyl(0.24, 0.42, 0.95, 7, 0, 0.86, 0, CLOTH, { wob: 0.02 }) // a long coat
   .cyl(0.29, 0.24, 0.42, 7, 0, 1.36, 0, CLOTH, { wob: 0.012 })
   .cyl(0.255, 0.25, 0.07, 7, 0, 1.14, 0, LEATHER)

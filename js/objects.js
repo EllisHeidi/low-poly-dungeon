@@ -176,13 +176,13 @@ const NOTES = [
     'Keeper’s journal, night nine',
   ],
   [
-    [20, 22],
+    [21, 22],
     'S',
     'A blind thing should be easy to hide from. It feels a flame on its skin. Put your light out when it is near. And if you sweat, it knows.',
     'Scratched under a bunk',
   ],
   [
-    [8, 18],
+    [8, 16],
     'W',
     'Throw something. Anything. It goes to the loudest place first. Tomas lived two more days that way. Stay out of the water. It carries every step.',
     'A wet page',
@@ -231,10 +231,10 @@ export const notes = NOTES.map(([[x, z], f, text, head], i) => {
   b.box(0.42, 0.56, 0.02, 0, 0, 0, 0xcdb888, { wob: 0.015, shade: 0.04 });
   for (let k = 0; k < 6; k++) b.box(rnd(0.16, 0.3), 0.018, 0.01, rnd(-0.03, 0.03), 0.19 - k * 0.075, 0.018, 0x4a3420);
   b.build(o);
-  o.position.set(mid(x) - Math.sin(a) * (S / 2 - 0.19), 1.5, mid(z) - Math.cos(a) * (S / 2 - 0.19));
+  o.position.set(mid(x) - Math.sin(a) * (S / 2 - 0.13), 1.5, mid(z) - Math.cos(a) * (S / 2 - 0.13));
   o.rotation.set(0, a, rnd(-0.06, 0.06));
   o.children.forEach((m) => {
-    m.material = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a2c18 });
+    m.material = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x17110a }); // just enough to find it in the dark
   });
   scene.add(o);
   return { type: 'note', o, x: o.position.x, z: o.position.z, text, head, i, read: false };

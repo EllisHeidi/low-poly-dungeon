@@ -24,6 +24,7 @@ There is nothing to build or install.
 | `js/lib/`, `fonts/` | three.js, PeerJS and the typefaces, kept with the game |
 | `js/state.js` | Shared data: the player, the monster, the game |
 | `js/map.js` | The dungeon as a grid of squares, and finding a way through it |
+| `js/look.js`, `js/shine.js` | The three graphics settings: real-looking surfaces, fire and glow, or the plain low-poly look |
 | `js/world.js` | Renderer, lights, the torch in your hand, low-poly building tools |
 | `js/dungeon.js` | Walls, arches, floors and scenery |
 | `js/objects.js` | Chests, cabinets, the gate, notes, and where they go each game |

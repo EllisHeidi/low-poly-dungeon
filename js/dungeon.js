@@ -1,6 +1,7 @@
 // Builds the dungeon itself: walls, floors, arches and everything that never moves.
 import * as THREE from './three.js';
 import { rnd, pickOne, clamp } from './util.js';
+import { POLY } from './look.js';
 import { S, W, H, LOW, HIGH, I, ROOMS, open, ceil, inside, mid, block, DIRS, roomAt, water } from './map.js';
 import {
   scene,
@@ -433,8 +434,8 @@ const swag = (x0, z0, x1, z1, y, drop) => {
 };
 const candle = (X, Z, y, h) => {
   B.cyl(0.045, 0.055, h, 6, X, y + h / 2, Z, 0xd9cba8);
-  const f = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.11, 5), glowMat(0xffc46b));
-  f.position.set(X, y + h + 0.06, Z);
+  const f = POLY ? new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.11, 5), glowMat(0xffc46b)) : makeFlame(0.42);
+  f.position.set(X, y + h + (POLY ? 0.06 : -0.01), Z);
   scene.add(f);
   return f;
 };

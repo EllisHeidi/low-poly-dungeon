@@ -1,6 +1,7 @@
 import * as THREE from './three.js';
 import { $, rnd } from './util.js';
 import { HIGH, mid } from './map.js';
+import { REAL, POLY, looks, kindOf, tone, layPicture, carved, boulder, fire } from './look.js';
 
 /* ---------- Drawing setup ---------- */
 export let renderer;
@@ -33,6 +34,7 @@ export function lowerQuality() {
     ratio = Math.max(0.75, ratio - 0.35);
     resize();
   } else torchLight.castShadow = false;
+  dispatchEvent(new Event('simpler'));
 }
 addEventListener('resize', resize);
 resize();
@@ -40,11 +42,21 @@ resize();
 /* Low-poly pieces are gathered into big meshes so the game stays fast */
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export class Builder {
-  constructor() {
+  // kind: what everything in it is made of. Left out, the colours decide.   plain: simple shapes with every graphics setting
+  constructor({ kind, plain, small } = {}) {
     this.parts = new Map();
+    this.kind = kind;
+    this.round = REAL && !plain;
+    this.least = small ? 0 : 0.0004; // rounding things smaller than this (cubic metres) costs more than it shows
   }
-  add(geo, x, y, z, color, { ry = 0, rx = 0, rz = 0, wob = 0, shade = 0.12 } = {}) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone(),
+  add(geo, x, y, z, color, { ry = 0, rx = 0, rz = 0, wob = 0, shade = 0.12, stone, floor } = {}) {
+    if (this.round && geo.type === 'IcosahedronGeometry') {
+      geo = boulder(geo, wob);
+      wob = 0;
+    }
+    const smooth = geo.userData.smooth,
+      kind = this.kind ?? (floor ? 'floor' : kindOf(color, stone)),
+      g = geo.index ? geo.toNonIndexed() : geo.clone(),
       p = g.attributes.position;
     if (wob) {
       const seen = {};
@@ -54,6 +66,7 @@ export class Builder {
         p.setXYZ(i, p.getX(i) + o[0], p.getY(i) + o[1], p.getZ(i) + o[2]);
       }
     }
+    const uv = POLY ? null : layPicture(geo, g, kind);
     g.applyMatrix4(
       new THREE.Matrix4().compose(
         V(x, y, z),
@@ -61,27 +74,45 @@ export class Builder {
         V(1, 1, 1),
       ),
     );
-    g.computeVertexNormals();
-    const key = ((x / 12) | 0) + ',' + ((z / 12) | 0);
+    if (!smooth) g.computeVertexNormals();
+    const key = ((x / 12) | 0) + ',' + ((z / 12) | 0) + (POLY ? '' : kind);
     let c = this.parts.get(key);
-    if (!c) this.parts.set(key, (c = { p: [], n: [], c: [] }));
-    const col = new THREE.Color(color).multiplyScalar(1 + rnd(-shade, shade)),
+    if (!c) this.parts.set(key, (c = { p: [], n: [], c: [], uv: [], kind }));
+    const col = tone(new THREE.Color(color), kind).multiplyScalar(1 + rnd(-shade, shade)),
       n = g.attributes.normal;
     for (let i = 0; i < p.count; i++) {
       c.p.push(p.getX(i), p.getY(i), p.getZ(i));
       c.n.push(n.getX(i), n.getY(i), n.getZ(i));
       c.c.push(col.r, col.g, col.b);
     }
+    if (uv) for (const v of uv) c.uv.push(v);
     return this;
   }
   box(w, h, d, x, y, z, col, o) {
+    const thin = Math.min(w, h, d);
+    if (this.round && thin > 0.012 && w * h * d > this.least && Math.max(w, h, d) < 5)
+      return this.add(carved(w, h, d, Math.min(0.02, thin * 0.3), Math.min(0.006, thin * 0.05), 0.3), x, y, z, col, {
+        ...o,
+        wob: 0,
+      });
     return this.add(new THREE.BoxGeometry(w, h, d), x, y, z, col, o);
   }
   cyl(r1, r2, h, n, x, y, z, col, o) {
+    if (this.round) {
+      const g = new THREE.CylinderGeometry(r1, r2, h, Math.max(n, 14));
+      g.userData.smooth = true;
+      return this.add(g, x, y, z, col, { ...o, wob: 0 });
+    }
     return this.add(new THREE.CylinderGeometry(r1, r2, h, n), x, y, z, col, o);
   }
   // A rough-cut block. The side facing +z has a wide bevel and every corner is cut off a little differently.
   stone(w, h, d, x, y, z, col, o) {
+    o = { ...o, stone: true, floor: o?.rx === -Math.PI / 2 && d === 0.14 };
+    if (this.round)
+      return this.add(carved(w, h, d, Math.min(0.045, w / 5, h / 5, d / 3), Math.min(0.02, w / 12), 0.2, true), x, y, z, col, {
+        ...o,
+        wob: 0,
+      });
     const e = Math.min(0.075, w / 4, h / 4),
       most = Math.min(w, h) * 0.3,
       cuts = [0, 1, 2, 3].map(() => (Math.random() < 0.6 ? rnd(0.03, 0.12) : 0.02)).map((c) => Math.min(c, most, o?.trim ?? 1)),
@@ -122,14 +153,16 @@ export class Builder {
     g.computeVertexNormals();
     return this.add(g, x, y, z, col, o);
   }
-  build(parent, mat = stoneMat) {
+  build(parent, mat) {
     for (const c of this.parts.values()) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(c.n, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(c.c, 3));
-      const m = new THREE.Mesh(g, mat);
-      m.castShadow = m.receiveShadow = true;
+      if (!POLY) g.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2));
+      const m = new THREE.Mesh(g, mat ?? looks[c.kind] ?? stoneMat);
+      m.receiveShadow = true;
+      m.castShadow = c.kind !== 'floor'; // nothing lies below the floor
       parent.add(m);
     }
     return parent;
@@ -154,9 +187,9 @@ export const STONE = [0x7a6656, 0x6a5748, 0x8a725c, 0x5a4a42, 0x745c4c], // wall
 /* ---------- Lights ---------- */
 export const skyLight = new THREE.HemisphereLight(0x4a5cb0, 0x1f1a38, 0.5);
 scene.add(skyLight);
-export const torchLight = new THREE.PointLight(0xffa65a, 0, 10, 1.7);
+export const torchLight = new THREE.PointLight(POLY ? 0xffa65a : 0xffb07a, 0, 10, 1.7);
 torchLight.castShadow = true;
-torchLight.shadow.mapSize.set(512, 512);
+torchLight.shadow.mapSize.set(REAL ? 1024 : 512, REAL ? 1024 : 512);
 torchLight.shadow.bias = -0.004;
 torchLight.shadow.normalBias = 0.03;
 torchLight.shadow.camera.near = 0.12;
@@ -181,7 +214,7 @@ export const warmLights = [0, 1, 2].map(() => point(0xff9440, 0, 0, 1, 0, 9)),
 export const hand = new THREE.Group();
 cam.add(hand);
 {
-  const b = new Builder(),
+  const b = new Builder({ small: true }),
     iron = 0x2b211c,
     skin = 0xa85f2c;
   b.cyl(0.02, 0.017, 0.34, 6, 0, -0.13, 0, 0x5a2a12); // handle
@@ -205,7 +238,7 @@ cam.add(hand);
     0x3a2417,
     { rz: 0.4, wob: 0.006 },
   );
-  b.build(hand, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  b.build(hand, new THREE.MeshBasicMaterial({ vertexColors: true, map: looks.stone?.map ?? null }));
   // paint soft shading from the flame straight onto the surfaces
   hand.children.forEach((m) => {
     m.castShadow = m.receiveShadow = false;
@@ -219,6 +252,7 @@ cam.add(hand);
 }
 // A faceted flame: three layers, each a wide base and a tall point
 export function makeFlame(size) {
+  if (!POLY) return fire(size);
   const f = new THREE.Group();
   [
     [1, 0xf0701c],
@@ -248,7 +282,7 @@ export const flame = new THREE.Group();
 {
   const f = makeFlame(1);
   f.children.forEach((m) => {
-    m.material.depthTest = m.renderOrder === 5;
+    m.material.depthTest = !POLY || m.renderOrder === 5;
   });
   flame.add(f);
   flame.position.y = 0.12;

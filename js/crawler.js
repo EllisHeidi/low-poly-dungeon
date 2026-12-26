@@ -7,6 +7,7 @@ import { G, P, M } from './state.js';
 import { share, players, standing, forBoth, captionForBoth } from './team.js';
 import { S, I, ROOMS, mid, cell, solid, field, route, clearLine, freeNear } from './map.js';
 import { scene } from './world.js';
+import { POLY } from './look.js';
 import { part, joint, mat, makeEye, setEye } from './beast.js';
 import { sfx as mySfx, caption as myCaption } from './sound.js';
 import { toast } from './hud.js';
@@ -79,7 +80,7 @@ part(
 );
 // on top of its head, looking forwards and up at you
 const eyes = [-1, 1].map((s) => {
-  const e = makeEye(skull, s * 0.07, 0.17, -0.08, s * 0.5, s * 0.3, 0.8);
+  const e = makeEye(skull, s * (POLY ? 0.07 : 0.082), POLY ? 0.17 : 0.185, POLY ? -0.08 : -0.1, s * 0.5, s * 0.3, 0.8);
   e.eye.rotation.x = -2.2;
   return e;
 });

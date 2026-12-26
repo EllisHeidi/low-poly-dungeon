@@ -182,7 +182,7 @@ const NOTES = [
     'Scratched under a bunk',
   ],
   [
-    [8, 17],
+    [8, 18],
     'W',
     'Throw something. Anything. It goes to the loudest place first. Tomas lived two more days that way. Stay out of the water. It carries every step.',
     'A wet page',

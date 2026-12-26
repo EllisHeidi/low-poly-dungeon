@@ -15,7 +15,7 @@ import { C, bitten } from './crawler.js';
 import { openChest, closeLock, addStone, removeStone } from './actions.js';
 import { mic, micOn, micStream, mute, startMic } from './mic.js';
 
-const VERSION = 1, // both players need the same one. Raise it when the messages below change
+const VERSION = 2, // both players need the same one. Raise it when the messages below change
   NAME = 'low-poly-dungeon-',
   LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ', // no I, L or O, which look like numbers
   SITE = 'https://low-poly-dungeon.vercel.app/',
@@ -54,81 +54,140 @@ const loadLibrary = () =>
     };
     document.head.append(s);
   }));
+// These only tell each browser its own address on the internet. The two games then connect directly.
+// Some networks block that. A relay (a TURN server) would solve it, and could be added to this list
+const HELPERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+let attempt = 0, // goes up with every press of a button, so that an old try cannot disturb a new one
+  waiting = false; // true while your code is on the screen
 async function open(id) {
   leave();
+  const mine = ++attempt;
   say('Connecting...');
   try {
     await loadLibrary();
   } catch (e) {
-    say('Could not load. Check your internet and try again.', true);
+    if (mine === attempt) say('Could not load. Check your internet and try again.', true);
     return null;
   }
-  const mine = (peer = new window.Peer(id, window.dungeonServer)); // dungeonServer is only used by the tests
-  mine.on('error', (e) => {
-    if (peer !== mine) return;
-    if (e.type === 'unavailable-id' && tries++ < 4) return host(); // somebody already has this code
-    if (F.on) return; // the two games are already talking, so this does not matter
-    leave();
-    say(
-      framed && e.type !== 'peer-unavailable'
-        ? 'Playing together does not work in this preview. Open the real page: ' + SITE
-        : (WHY[e.type] ?? 'That did not work. Try again.'),
-      true,
-    );
-  });
-  mine.on('disconnected', () => {
-    // only needed for the voice chat from now on
-    if (peer === mine && F.on) setTimeout(() => peer === mine && !mine.destroyed && mine.disconnected && mine.reconnect(), 3000);
-  });
-  mine.on('call', (c) => {
+  if (mine !== attempt) return null;
+  // dungeonServer is only used by the tests
+  const p = (peer = new window.Peer(id, { config: { iceServers: HELPERS }, ...window.dungeonServer }));
+  p.on('call', (c) => {
     if (c.peer !== line?.peer) return c.close();
     c.on('stream', hearFriend);
     c.on('close', silence);
     c.answer();
   });
-  return mine;
+  return p;
 }
-async function host() {
-  const code = Array.from({ length: 5 }, () => LETTERS[(Math.random() * LETTERS.length) | 0]).join(''),
-    mine = await open(NAME + code);
+const problem = (type) =>
+  say(
+    framed && type !== 'peer-unavailable'
+      ? 'Playing together does not work in this preview. Open the real page: ' + SITE
+      : (WHY[type] ?? 'That did not work. Try again.'),
+    true,
+  );
+const newCode = () => Array.from({ length: 5 }, () => LETTERS[(Math.random() * LETTERS.length) | 0]).join('');
+async function host(code = newCode()) {
+  const mine = await open(NAME + code);
   if (!mine) return;
+  let ready = false;
   mine.on('open', () => {
+    if (peer !== mine) return;
     tries = 0;
-    $('code').textContent = code;
-    $('codebox').hidden = false;
-    $('meet').hidden = true;
-    $('invite').hidden = framed;
-    say('Send this code to your friend, and keep this page open.');
+    ready = true;
+    if (!F.on) showCode(code);
+  });
+  mine.on('error', (e) => {
+    if (peer !== mine || F.on) return;
+    if (e.type === 'unavailable-id' && !ready && tries++ < 4) return host();
+    // once you have a code it stays yours. stayInTouch() connects again
+    if (ready) return e.type !== 'webrtc' && say('The connection dropped. Trying again...', true);
+    leave();
+    problem(e.type);
   });
   mine.on('connection', (c) => {
-    if (line) return c.on('open', () => c.close()); // two players at most
-    use(c, 'host');
+    if (F.on) return c.on('open', () => c.close()); // two players at most
+    say('Your friend typed the code. Connecting...');
+    // somebody whose first try failed may be trying again, so only one that works counts
+    c.on('open', () => (F.on ? c.close() : use(c, 'host')));
   });
 }
+function showCode(code) {
+  waiting = true;
+  $('code').textContent = code;
+  $('codebox').hidden = false;
+  $('meet').hidden = $('teamgo').hidden = true;
+  $('invite').hidden = framed;
+  say('Send this code to your friend, and keep this page open.');
+}
+// A page in the background loses its connection to the service, for example when you switch to your messages
+// to send the code. Without this the code would stop working
+function stayInTouch() {
+  if (!peer || peer.open || !(waiting || F.on)) return;
+  if (peer.destroyed) return waiting && !F.on ? host($('code').textContent) : undefined;
+  if (peer.disconnected) peer.reconnect();
+}
 async function join() {
-  const code = $('joincode')
-    .value.toUpperCase()
-    .replace(/[^A-Z]/g, '');
+  const typed = $('joincode').value,
+    code = (typed.match(/join=([a-z]+)/i)?.[1] ?? typed).toUpperCase().replace(/[^A-Z]/g, ''); // the whole link works too
+  $('joincode').blur(); // closes the keyboard of a phone, which covers the message
   if (code.length !== 5) return say('A code has five letters.', true);
   const mine = await open();
   if (!mine) return;
+  const started = performance.now();
+  let reached = false,
+    next = 0;
+  $('join').disabled = true;
+  $('join').textContent = 'Joining...';
+  $('teammsg').scrollIntoView({ block: 'center' });
+  const stop = (type) => {
+    leave();
+    type ? problem(type) : say(reached ? BLOCKED : WHY['peer-unavailable'], true);
+  };
+  function knock() {
+    clearTimeout(next);
+    if (peer !== mine || F.on) return;
+    if (performance.now() - started > 50000) return stop();
+    if (!mine.open) {
+      if (mine.disconnected && !mine.destroyed) mine.reconnect();
+      next = setTimeout(knock, 1500);
+      return;
+    }
+    const c = mine.connect(NAME + code, { reliable: true, serialization: 'json' });
+    c?.on('open', () => (F.on || peer !== mine ? c.close() : use(c, 'guest')));
+    const seen = setInterval(() => {
+      if (peer !== mine || F.on || !c) return clearInterval(seen);
+      if (!c.peerConnection?.remoteDescription) return;
+      clearInterval(seen);
+      reached = true;
+      say('Found your friend. Connecting...');
+    }, 300);
+    next = setTimeout(() => {
+      clearInterval(seen);
+      if (!F.on) c?.close();
+      knock();
+    }, 16000);
+  }
   mine.on('open', () => {
+    if (peer !== mine || F.on || next) return;
     say('Looking for your friend...');
-    use(mine.connect(NAME + code, { reliable: true, serialization: 'json' }), 'guest');
-    const trying = line;
-    setTimeout(() => {
-      if (line !== trying || F.on) return;
-      leave();
-      say('Your networks would not connect to each other. Try another network, such as a phone hotspot.', true);
-    }, 25000);
+    knock();
+  });
+  mine.on('error', (e) => {
+    if (peer !== mine || F.on) return;
+    if (e.type === 'peer-unavailable' && performance.now() - started < 20000) {
+      // maybe your friend's page is only asleep. Knock again
+      say('No game with that code yet. Still looking...');
+      clearTimeout(next);
+      next = setTimeout(knock, 3000);
+    } else if (e.type !== 'webrtc') stop(e.type);
   });
 }
+const BLOCKED = 'I found your friend, but your networks would not connect to each other. Try a phone hotspot on one side.';
 function use(c, role) {
   line = c;
-  c.on('open', () => {
-    heard = performance.now();
-    c.send(['hello', VERSION]);
-  });
+  heard = performance.now();
   c.on('data', (m) => {
     if (line !== c || !Array.isArray(m)) return;
     heard = performance.now();
@@ -141,6 +200,7 @@ function use(c, role) {
     }
   });
   c.on('close', () => line === c && lost());
+  c.send(['hello', VERSION]);
 }
 function met(version, role) {
   if (version !== VERSION) {
@@ -152,14 +212,18 @@ function met(version, role) {
   resetFriend();
   F.on = true;
   $('codebox').hidden = $('meet').hidden = true;
-  $('teamgo').hidden = role === 'guest';
-  say(role === 'host' ? 'Your friend is here. Start when you are both ready.' : 'You found your friend. They start the game.');
+  $('teamgo').hidden = false;
+  say('You are connected! Either of you can start.');
   talk();
 }
 // Closes everything. Also used before you try again
 export function leave() {
   const old = peer;
   peer = line = null;
+  waiting = false;
+  attempt++;
+  $('join').disabled = false;
+  $('join').textContent = 'Join';
   F.on = false;
   link.role = null;
   link.send = () => {};
@@ -174,6 +238,16 @@ export function leave() {
 function lost() {
   const wasGuest = guest(),
     playing = F.on;
+  if (!playing && !wasGuest && waiting) return;
+  if (playing && !wasGuest && G.mode === 'title' && !$('friendpage').hidden) {
+    // they left before you started, so your code can be used again
+    F.on = false;
+    line = null;
+    hangUp();
+    silence();
+    showCode($('code').textContent);
+    return say('Your friend left. The same code still works.', true);
+  }
   leave();
   say(playing ? 'Your friend is gone.' : 'That game already has two players, or it was just closed.', true);
   if (!playing) return;
@@ -191,6 +265,8 @@ const place = (p) => p && { x: +p.x, y: p.y === undefined ? undefined : +p.y, z:
 const HEAR = {
   hi() {},
   start: (plan) => guest() && game.start(plan),
+  // the guest pressed the button. The host makes the dungeon
+  begin: () => !guest() && G.mode !== 'play' && G.mode !== 'dying' && game.begin(),
   // where they are, about 15 times a second
   me(x, z, yaw, pitch, moving, flags, hiding, sweat, hp) {
     const was = { hidden: F.hidden, torch: F.torch, down: F.down },
@@ -273,6 +349,11 @@ const slide = (o, x, z, yaw, k) => {
 };
 export function teamTick(dt) {
   if (!F.on) return;
+  if (P.down && F.down) {
+    // nobody is left to help
+    share('over');
+    return giveUp();
+  }
   if ((wait -= dt) <= 0) {
     wait = 1 / 15;
     const flags = [P.torch, P.sneak, P.holding, P.down, P.out, P.wading].reduce((sum, on, i) => sum + (on ? 2 ** i : 0), 0),
@@ -371,6 +452,7 @@ export function toggleMute() {
 }
 
 /* ---------- Buttons ---------- */
+export const go = () => F.on && (guest() ? share('begin') : game.begin());
 export function setUpTeam(callbacks) {
   game = callbacks;
   $('host').onclick = () => {
@@ -382,7 +464,7 @@ export function setUpTeam(callbacks) {
     join();
   };
   $('joincode').addEventListener('keydown', (e) => e.key === 'Enter' && $('join').click());
-  $('teamgo').onclick = () => F.on && game.begin();
+  $('teamgo').onclick = go;
   $('teamback').onclick = () => {
     leave();
     game.home();
@@ -409,6 +491,9 @@ export function setUpTeam(callbacks) {
     } else talk();
   };
   mic.changed = talk;
+  setInterval(stayInTouch, 2500);
+  addEventListener('online', stayInTouch);
+  document.addEventListener('visibilitychange', () => document.hidden || stayInTouch());
   setInterval(() => {
     if (!F.on) return;
     share('hi');

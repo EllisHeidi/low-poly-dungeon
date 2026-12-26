@@ -1179,6 +1179,16 @@ h2 {
 #teammsg.warn {
   color: #ffb27a;
 }
+#panel section #teammsg:not(:empty) {
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: rgba(10, 8, 12, 0.8);
+  border-left: 3px solid #ff9d3a;
+  font-size: 19px;
+}
+#join:disabled {
+  opacity: 0.5;
+}
 #teamgo {
   background: linear-gradient(100deg, #a8590f, #7c3f0a);
   border-color: #ff9d3a;

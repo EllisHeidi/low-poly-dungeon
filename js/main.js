@@ -12,7 +12,7 @@ import { resetMonster, monsterTick, wake, giveUp } from './monster.js';
 import { doorsTick } from './doors.js';
 import { resetCrawler, crawlerTick } from './crawler.js';
 import { F, share, guest, players, standing, resetFriend } from './team.js';
-import { setUpTeam, leave, teamTick, followMonsters, forgetMonsters, besideHost } from './coop.js';
+import { setUpTeam, go, leave, teamTick, followMonsters, forgetMonsters, besideHost } from './coop.js';
 import { setUpInstall, keepForOffline } from './install.js';
 import { setUpMic, micTick, micPlay, micReply } from './mic.js';
 import { nearest, lockTick, chestTick, gateTick, stonesTick, torchTick, helpTick } from './actions.js';
@@ -139,7 +139,7 @@ function finishTogether(won) {
     hush();
     G.mode = 'title';
     const time = won ? `${clock(G.time)}. ` : `You lasted ${clock(G.time)}. `;
-    menu(title, time + text + (guest() ? ' Your friend can start the next game.' : ''), 'Play again');
+    menu(title, time + text, 'Play again');
   });
 }
 function finish(won) {
@@ -218,7 +218,7 @@ remember('speed', '100', (v) => (settings.speed = v / 100));
 $('go').onclick = () => {
   startSound($('volume').value / 100);
   if (G.mode === 'pause' || G.away) return play();
-  if (F.on) return guest() ? ($('lead').textContent = 'Waiting for your friend to start.') : begin();
+  if (F.on) return go();
   newGame();
   if (toldStory) return play();
   toldStory = true;

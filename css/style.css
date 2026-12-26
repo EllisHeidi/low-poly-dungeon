@@ -794,7 +794,7 @@ kbd {
   inset: 0;
   background: linear-gradient(90deg, rgba(3, 3, 8, 0.72) 0, rgba(3, 3, 8, 0.5) 26%, transparent 46%);
 }
-.ingame #replay,
+.ingame #again,
 .ingame #installchoice {
   display: none;
 }
@@ -1128,6 +1128,9 @@ h2 {
     gap: 12px;
     padding-left: 20px;
   }
+}
+#again {
+  margin-right: 8px;
 }
 #panel ol {
   margin: 12px 0 0;

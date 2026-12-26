@@ -86,7 +86,7 @@ function openPage(id) {
 }
 $('settings').onclick = () => openPage('settingspage');
 $('howto').onclick = () => openPage('howtopage');
-document.querySelectorAll('#panel section > .back').forEach((b) => (b.onclick = () => openPage('choices')));
+document.querySelectorAll('#panel section > .back:not(#again)').forEach((b) => (b.onclick = () => openPage('choices')));
 $('quit').onclick = () => {
   if (G.mode === 'pause') {
     hush();

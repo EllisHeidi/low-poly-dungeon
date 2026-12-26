@@ -17,7 +17,7 @@ There is nothing to build or install.
 | `js/main.js` | The home screen, menus, and the loop that runs every frame |
 | `js/loading.js` | The loading screen: the bar and the tips |
 | `js/cinema.js` | The scenes you watch: dying, both endings, and the player that runs them |
-| `js/intro.js`, `js/outside.js` | The film before the first game, and the hillside at the end |
+| `js/intro.js`, `js/guard.js`, `js/outside.js` | The film before the first game, Warden Harrow, and the hillside at the end |
 | `js/filmkit.js` | Camera, fades and light for all the scenes |
 | `js/install.js`, `sw.js`, `manifest.json` | Installing it on a phone, and playing without internet |
 | `js/lib/`, `fonts/` | three.js and the typefaces, kept with the game |

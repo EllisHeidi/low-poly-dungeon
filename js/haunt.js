@@ -11,6 +11,7 @@ import { beast, poseBeast, openEyes } from './beast.js';
 import { sfx, caption } from './sound.js';
 import { makeNoise } from './monster.js';
 import { forBoth } from './team.js';
+import { layBones } from './props.js';
 
 const real = forBoth(sfx); // doors really move, so your friend hears those too
 
@@ -134,7 +135,7 @@ const watchers = [
     b = new Builder();
   b.add(new THREE.IcosahedronGeometry(0.15, 1), 0, 0.17, 0, BONE).box(0.15, 0.1, 0.12, 0, 0.06, 0.1, BONE);
   for (const s of [-1, 1]) b.add(new THREE.OctahedronGeometry(0.042), s * 0.058, 0.145, 0.125, 0x0c0806);
-  b.build(o);
+  layBones(o, [[0, 0, 0, 0]], () => b.build(o));
   o.position.set(mid(x) + 0.6, 0, mid(z) + 0.6);
   scene.add(o);
   return o;
@@ -255,13 +256,13 @@ export function hauntTick(dt) {
   }
 }
 /* ---------- view.js calls this after it has placed the real monster ---------- */
-const skins = new Set();
-beast.traverse((o) => o.isMesh && !o.material.isMeshBasicMaterial && skins.add(o.material));
 let hollow = false;
 function onlyShadow(on) {
   if (on === hollow) return;
   hollow = on;
-  for (const m of skins) m.colorWrite = m.depthWrite = !on;
+  beast.traverse((o) => {
+    if (o.isMesh && !o.material.isMeshBasicMaterial) o.material.colorWrite = o.material.depthWrite = !on;
+  });
 }
 export function drawHaunt(t, playing) {
   const g = playing && H0.ghost,

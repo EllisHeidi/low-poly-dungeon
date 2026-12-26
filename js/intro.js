@@ -12,6 +12,7 @@ import { gateObj, entryObj } from './objects.js';
 import { guard, placeGuard, guardLight } from './guard.js';
 import { smooth, turn, mix, fade, zoom, look, lamp } from './filmkit.js';
 import { sfx } from './sound.js';
+import { hangPadlock } from './props.js';
 
 const TOMBS = 10,
   GATE = 19.5,
@@ -154,7 +155,10 @@ const claw = joint(props, EDGE.x, 1.45, EDGE.z),
 
 // Your own padlock, open, on the floor between the tombs
 const padlock = joint(props, EDGE.x + 0.95, 0.1, EDGE.z - 0.65);
-{
+padlock.rotation.y = 0.5;
+const lying = joint(padlock, 0, -0.045, 0);
+lying.rotation.x = -Math.PI / 2;
+hangPadlock(lying, 1.4, 0.75, () => {
   const b = new Builder();
   b.box(0.3, 0.12, 0.26, 0, 0, 0, 0xb08a3e, { wob: 0.004 })
     .cyl(0.034, 0.034, 0.02, 7, 0, 0.065, 0.02, 0x0a0605)
@@ -168,8 +172,7 @@ const padlock = joint(props, EDGE.x + 0.95, 0.1, EDGE.z - 0.65);
   shackle.position.set(0.12, 0, -0.17);
   shackle.rotation.z = -0.55; // sprung open
   padlock.add(shackle);
-  padlock.rotation.y = 0.5;
-}
+});
 
 /* ---------- The scenes ---------- */
 const at = (x, y, z) => ({ x, y, z }),

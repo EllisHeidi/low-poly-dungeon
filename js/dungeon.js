@@ -1,7 +1,10 @@
 // Builds the dungeon itself: walls, floors, arches and everything that never moves.
 import * as THREE from './three.js';
 import { rnd, pickOne, clamp } from './util.js';
-import { POLY } from './look.js';
+import { POLY, looks } from './look.js';
+import { trail } from './blood.js';
+import { rayLook, nightSky, pool } from './rays.js';
+import { place, hangTorch, layBones, strew } from './props.js';
 import { S, W, H, LOW, HIGH, I, ROOMS, open, ceil, inside, mid, block, DIRS, roomAt, water } from './map.js';
 import {
   scene,
@@ -216,10 +219,16 @@ for (const n of ['start', 'crypt', 'store', 'gate', 'prison', 'ritual', 'flood',
 }
 // props
 const PLANK = [0x86582e, 0x744a26, 0x906236, 0x684222];
+const barrels = [];
 const barrel = (x, z, lit) => {
   const X = mid(x),
     Z = mid(z);
   block(x, z, 0.42, 0.42);
+  if (!POLY) {
+    barrels.push([X, Z]);
+    if (lit) lantern(X, Z, 0.93);
+    return;
+  }
   for (let k = 0; k < 10; k++) {
     // staves that bulge in the middle
     const a = (k / 10) * Math.PI * 2,
@@ -287,7 +296,10 @@ const coffin = (x, z, ajar) => {
     .box(0.16, 0.05, 1.1, X + (ajar ? 0.28 : 0), 0.77, Z, 0x4a4236, { ry: ajar ? 0.2 : 0 })
     .box(0.6, 0.05, 0.16, X + (ajar ? 0.28 : 0), 0.77, Z - 0.25, 0x4a4236, { ry: ajar ? 0.2 : 0 });
 };
-const skull = (X, Z, y = 0.1, ry = rnd(6)) => {
+const skulls = []; // [x, height, z, turn]
+const skull = (X, Z, y = 0.1, ry = rnd(6)) => skulls.push([X, y - 0.1, Z, ry]);
+const plainSkull = (B, [X, low, Z, ry]) => {
+  const y = low + 0.1;
   const s = Math.sin(ry),
     c = Math.cos(ry),
     at = (u, v) => [X + s * v + c * u, Z + c * v - s * u];
@@ -305,7 +317,9 @@ const skull = (X, Z, y = 0.1, ry = rnd(6)) => {
     B.box(0.022, 0.035, 0.015, t[0], y - 0.08, t[1], BONE, { ry });
   }
 };
-const bone = (X, Z, len, ry, y = 0.035) => {
+const bonesLeft = []; // [x, z, length, turn, height]
+const bone = (X, Z, len, ry, y = 0.035) => bonesLeft.push([X, Z, len, ry, y]);
+const plainBone = (B, [X, Z, len, ry, y]) => {
   B.cyl(0.018, 0.018, len, 5, X, y, Z, BONE, { rz: Math.PI / 2, ry });
   for (const e of [-1, 1])
     for (const w of [-0.02, 0.02])
@@ -324,6 +338,7 @@ const bones = (X, Z, n = 3) => {
   for (let k = 0; k < n; k++) bone(X + rnd(-0.6, -0.2), Z + rnd(-0.3, 0.4), rnd(0.25, 0.4), rnd(6));
 };
 const blood = (x0, z0, x1, z1) => {
+  if (!POLY) return trail(x0, z0, x1, z1);
   for (let k = 0; k <= 34; k++) {
     const t = k / 34,
       r = rnd(0.1, 0.22) * (k < 3 ? 1.4 : 1);
@@ -347,11 +362,15 @@ function lampGroup(lamp, fires, glow) {
 }
 // `lit` false: an old torch that burned out long ago
 const wallTorch = (x, z, dx, dz, lit = true) => {
-  const X = mid(x) + dx * 0.78,
-    Z = mid(z) + dz * 0.78;
-  B.box(0.1, 0.22, 0.1, X + dx * 0.1, 1.55, Z + dz * 0.1, IRON)
-    .cyl(0.03, 0.022, 0.4, 6, X, 1.6, Z, WOOD, { rx: dz * -0.25, rz: dx * 0.25 })
-    .cyl(0.06, 0.04, 0.1, 6, X - dx * 0.04, 1.8, Z - dz * 0.04, IRON);
+  const X = mid(x) + dx * (POLY ? 0.78 : 0.7),
+    Z = mid(z) + dz * (POLY ? 0.78 : 0.7);
+  hangTorch(scene, mid(x) + dx * 0.85, 1.52, mid(z) + dz * 0.85, Math.atan2(-dx, -dz), () =>
+    new Builder()
+      .box(0.1, 0.22, 0.1, X + dx * 0.1, 1.55, Z + dz * 0.1, IRON)
+      .cyl(0.03, 0.022, 0.4, 6, X, 1.6, Z, WOOD, { rx: dz * -0.25, rz: dx * 0.25 })
+      .cyl(0.06, 0.04, 0.1, 6, X - dx * 0.04, 1.8, Z - dz * 0.04, IRON)
+      .build(scene),
+  );
   if (!lit) return;
   const f = makeFlame(1.15);
   f.position.set(X - dx * 0.05, 1.85, Z - dz * 0.05);
@@ -377,6 +396,7 @@ function lantern(X, Z, y) {
   lampGroup({ x: X, y: y + 0.75, z: Z, power: 2.8 }, [f], makeGlow(X, y + 0.18, Z, 1.3, 0.75));
 }
 // A torn red banner with a sword on it. (dx, dz) points at the wall it hangs on
+const flags = [];
 const banner = (x, z, dx, dz, top = 2.62, k = 1) => {
   const X = mid(x) + dx * 0.74,
     Z = mid(z) + dz * 0.74,
@@ -384,6 +404,22 @@ const banner = (x, z, dx, dz, top = 2.62, k = 1) => {
     c = Math.cos(ry),
     n = Math.sin(ry);
   const at = (u, y, out) => [X + c * u * k + n * out, top - y * k, Z - n * u * k + c * out];
+  B.cyl(0.03, 0.03, 1.08 * k, 6, ...at(0, -0.02, 0.01), 0x4a2c16, { ry, rz: Math.PI / 2 });
+  for (const u of [-0.53, 0.53]) B.box(0.09 * k, 0.12 * k, 0.1 * k, ...at(u, -0.02, 0.01), 0xb06a2a, { ry });
+  if (!POLY) {
+    // its picture looks along -x, and it hangs around x = -0.07, z = 12.8, from y = 5.64 down
+    flags.push((o) => {
+      const s = 0.41 * k,
+        turn = ry + Math.PI / 2;
+      o.rotation.y = turn;
+      o.scale.set(s * 0.6, s, s);
+      o.position.set(...at(0, 0, 0.05));
+      o.position.x -= Math.sin(turn) * 12.795 * s;
+      o.position.z -= Math.cos(turn) * 12.795 * s;
+      o.position.y -= 5.62 * s;
+    });
+    return;
+  }
   const cloth = (pts, color, out) => {
     const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([u, y]) => new THREE.Vector2(u * k, -y * k))));
     g.rotateX(-0.03);
@@ -414,8 +450,6 @@ const banner = (x, z, dx, dz, top = 2.62, k = 1) => {
   part(0.3, 0.05, 0, 0.4, bone);
   part(0.04, 0.16, 0, 0.3, 0xb98a5c);
   part(0.07, 0.07, 0, 0.21, bone, 0.785);
-  B.cyl(0.03, 0.03, 1.08 * k, 6, ...at(0, -0.02, 0.01), 0x4a2c16, { ry, rz: Math.PI / 2 });
-  for (const u of [-0.53, 0.53]) B.box(0.09 * k, 0.12 * k, 0.1 * k, ...at(u, -0.02, 0.01), 0xb06a2a, { ry });
 };
 // A chain hanging in a curve between two points
 const swag = (x0, z0, x1, z1, y, drop) => {
@@ -432,8 +466,10 @@ const swag = (x0, z0, x1, z1, y, drop) => {
     });
   }
 };
+const wax = []; // [x, y, z, height, turn]
 const candle = (X, Z, y, h) => {
-  B.cyl(0.045, 0.055, h, 6, X, y + h / 2, Z, 0xd9cba8);
+  if (POLY) B.cyl(0.045, 0.055, h, 6, X, y + h / 2, Z, 0xd9cba8);
+  else wax.push([X, y, Z, h, rnd(6)]);
   const f = POLY ? new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.11, 5), glowMat(0xffc46b)) : makeFlame(0.42);
   f.position.set(X, y + h + (POLY ? 0.06 : -0.01), Z);
   scene.add(f);
@@ -533,20 +569,61 @@ crate(11, 26);
   const x = mid(8),
     z = mid(22) - 0.8;
   B.box(1.6, 0.1, 0.12, x, 1.5, z, WOOD).box(1.6, 0.1, 0.12, x, 0.6, z, WOOD);
-  for (let k = 0; k < 4; k++) {
-    const a = x - 0.6 + k * 0.4;
-    B.box(0.05, 1.5, 0.05, a, 0.95, z + 0.1, 0x7a5533, { rz: 0.06 });
-    B.add(new THREE.ConeGeometry(0.09, 0.32, 4), a - 0.05, 1.85, z + 0.1, 0x8d8d99);
-  }
+  const each = [0, 1, 2, 3].map((k) => x - 0.6 + k * 0.4);
+  strew(
+    scene,
+    'spear',
+    ['spear_iron', 'spear_2', 'spear_wood'],
+    each.map((a, k) => (o) => {
+      o.scale.setScalar(0.058);
+      o.position.set(a, 1.82, z + 0.13);
+      o.rotation.set(Math.PI / 2 - 0.04, 0, (k - 1.5) * 0.03);
+    }),
+    0x9a8a7a,
+    () => {
+      const C = new Builder();
+      for (const a of each) {
+        C.box(0.05, 1.5, 0.05, a, 0.95, z + 0.1, 0x7a5533, { rz: 0.06 });
+        C.add(new THREE.ConeGeometry(0.09, 0.32, 4), a - 0.05, 1.85, z + 0.1, 0x8d8d99);
+      }
+      C.build(scene);
+    },
+  );
+  // a hammer leans against the wall
+  strew(
+    scene,
+    'hammer',
+    ['hammer'],
+    [
+      (o) => {
+        o.scale.setScalar(0.58);
+        o.position.set(mid(8), 0.6, mid(26) + 0.64);
+        o.rotation.set(0.16, 1.2, -0.97);
+      },
+    ],
+  );
 }
 wallTorch(11, 24, 1, 0);
 swag(14.4, 45.6, 22, 45.4, 2.95, 0.5);
 
 /* ---------- The Prison Cells: small cells behind bars ---------- */
-const bars = (x, z, w, side = 1) => {
-  // iron bars along the front of one square
-  for (let k = 0; k <= 8; k++) B.cyl(0.026, 0.026, LOW, 5, x - w / 2 + (k * w) / 8, LOW / 2, z, IRON);
-  for (const y of [0.3, 1.5, 2.6]) B.box(w, 0.07, 0.05, x, y, z + 0.01 * side, 0x3c3734);
+// They throw no shadow, or you would hardly see what is behind them
+const cage = new Builder();
+// Iron bars w metres wide. `turned`: they run along z
+const bars = (x, z, w, turned) => {
+  const n = Math.round(w * 5),
+    at = (u) => (turned ? [x, z + u] : [x + u, z]);
+  for (let k = 0; k <= n; k++) {
+    const [X, Z] = at(-w / 2 + (k * w) / n);
+    cage.cyl(0.026, 0.026, LOW, 5, X, LOW / 2, Z, IRON);
+  }
+  for (const y of [0.3, 1.5, 2.6]) cage.box(turned ? 0.05 : w, 0.07, turned ? w : 0.05, x, y, z, 0x3c3734);
+};
+// A shut door in a row of bars: a heavy frame and hinges, and nothing that looks as if you could open it
+const cellDoor = (x, z, out) => {
+  for (const s of [-0.48, 0.48]) cage.box(0.07, 2.2, 0.08, x + s, 1.1, z + out * 0.02, 0x3c3734);
+  for (const y of [0.06, 1.1, 2.2]) cage.box(1.03, 0.08, 0.08, x, y, z + out * 0.02, 0x3c3734);
+  for (const y of [0.45, 1.8]) cage.cyl(0.04, 0.04, 0.2, 8, x - 0.52, y, z + out * 0.05, 0x453f36);
 };
 const cellWall = (x, z) => {
   block(x, z, 1, 1, true);
@@ -556,25 +633,65 @@ const cellWall = (x, z) => {
       B.stone(1.94, 0.72, 0.3, mid(x) + f * 0.84, 0.37 + k * 0.75, mid(z), pickOne(LOOKS.grey), { ry: (f * Math.PI) / 2 });
     }
 };
+const bunk = (x, z) =>
+  B.box(1, 0.2, 1.7, mid(x) - 0.3, 0.12, mid(z), WOOD).box(0.9, 0.1, 1.6, mid(x) - 0.3, 0.27, mid(z), 0x8a7746, { wob: 0.05 });
+// single cells: shut in front, and shut towards the open cell beside them. Nobody gets in, and nothing gets out
 for (const [wall, shut, ajar, z, front] of [
   [21, 19, 20, 27, -1],
-  [24, 22, 23, 27, -1],
   [24, 25, 26, 22, 1],
 ]) {
   const edge = mid(z) + front * 0.95;
   cellWall(wall, z);
-  block(shut, z, 1, 1); // nobody gets in here
+  block(shut, z, 1, 1);
   bars(mid(shut), edge, 2);
-  // the cell door hangs open against the bars
-  const X = mid(ajar) + (ajar > shut ? 0.95 : -0.95);
+  bars(mid(shut) + 0.97, mid(z), 1.9, true);
+  cellDoor(mid(shut), edge, front);
+  // the door of the empty cell hangs open
+  const X = mid(ajar) + 0.95;
   for (let k = 0; k <= 5; k++) B.cyl(0.024, 0.024, 2.5, 5, X, 1.3, edge + front * (0.1 + k * 0.24), IRON);
   for (const y of [0.12, 1.3, 2.5]) B.box(0.05, 0.07, 1.3, X, y, edge + front * 0.72, 0x3c3734);
-  B.box(1, 0.2, 1.7, mid(shut) - 0.3, 0.12, mid(z), WOOD).box(0.9, 0.1, 1.6, mid(shut) - 0.3, 0.27, mid(z), 0x8a7746, {
-    wob: 0.05,
-  });
+  bunk(shut, z);
+}
+// the big cell, two squares wide, behind one wall of iron
+cellWall(24, 27);
+block(22, 27, 1, 1);
+block(23, 27, 1, 1);
+bunk(22, 27);
+{
+  const X = mid(22) + 1,
+    Z = mid(27) - 0.95,
+    whole = () => {
+      bars(X, Z, 4);
+      cellDoor(X, Z, -1);
+    };
+  if (POLY) whole();
+  else {
+    // the bars and their door are one model, 2.4 metres wide and 2 high. Here it fills the whole opening
+    place(
+      'bars',
+      (file) => {
+        const o = file.scene.clone();
+        o.traverse((m) => {
+          m.castShadow = false;
+          if (m.isMesh) Object.assign(m.material, { metalness: 0.3, roughness: 0.7, metalnessMap: null });
+        });
+        o.scale.set(1.6, LOW / 2, 4 / 2.395);
+        o.rotation.y = Math.PI / 2;
+        o.position.set(X + 0.83, 0, Z);
+        scene.add(o);
+      },
+      () => {
+        const C = new Builder();
+        for (let k = 0; k <= 24; k++) C.cyl(0.026, 0.026, LOW, 5, X - 2 + k / 6, LOW / 2, Z, IRON);
+        C.build(scene);
+      },
+    );
+  }
 }
 block(25, 27, 1, 1);
 bars(mid(25), mid(27) - 0.95, 2);
+bars(mid(25) + 0.97, mid(27), 1.9, true);
+cellDoor(mid(25), mid(27) - 0.95, -1);
 bones(mid(25) + 0.2, mid(27), 4);
 bones(mid(22) + 0.4, mid(27) - 0.3, 2);
 skull(mid(19) - 0.2, mid(27) - 0.3, 0.42, Math.PI);
@@ -662,7 +779,7 @@ candles(mid(14) + 0.4, mid(6) + 1);
   marks.build(scene, line);
   lamps.push({ x: X, y: 0.7, z: Z, power: 3.4, color: 0xff3a1e }, { x: mid(22), y: 2, z: mid(12), power: 2.4, color: 0xff4a22 });
   glows.push(makeGlow(X, 0.2, Z, 3.4, 0.35));
-  skull(X, Z, 0.1, 0);
+  skull(X, Z, 0.1, -Math.PI / 2); // it looks at whoever comes in
   for (const [x, z, dx, dz] of [
     [22, 7, 0, -1],
     [25, 7, 0, -1],
@@ -674,41 +791,73 @@ candles(mid(14) + 0.4, mid(6) + 1);
   candles(mid(26) + 0.4, mid(13) - 0.9);
   // a book on a stand, turned to the circle
   B.cyl(0.07, 0.2, 1, 6, X, 0.5, Z - 3.6, WOOD).box(0.7, 0.05, 0.5, X, 1.05, Z - 3.55, WOOD, { rx: 0.4 });
-  B.box(0.28, 0.04, 0.4, X - 0.15, 1.1, Z - 3.53, 0xcdb888, { rx: 0.4, rz: 0.1 }).box(
-    0.28,
-    0.04,
-    0.4,
-    X + 0.15,
-    1.1,
-    Z - 3.53,
-    0xcdb888,
-    { rx: 0.4, rz: -0.1 },
+  strew(
+    scene,
+    'book',
+    ['book'],
+    [
+      (o) => {
+        o.scale.setScalar(0.37);
+        o.position.set(X, 1.12, Z - 3.53);
+        o.rotation.x = 0.4 - Math.PI / 2;
+      },
+    ],
+    0xb5a68c,
+    () => {
+      const C = new Builder();
+      C.box(0.28, 0.04, 0.4, X - 0.15, 1.1, Z - 3.53, 0xcdb888, { rx: 0.4, rz: 0.1 }).box(
+        0.28,
+        0.04,
+        0.4,
+        X + 0.15,
+        1.1,
+        Z - 3.53,
+        0xcdb888,
+        { rx: 0.4, rz: -0.1 },
+      );
+      C.build(scene);
+    },
   );
   swag(mid(21), mid(8), mid(26), mid(8), 2.95, 0.4);
 }
 
 /* ---------- The Flooded Tunnels: rocks, moss, roots and mushrooms ---------- */
 const MOSS = [0x6a9c44, 0x55873a, 0x82b04c, 0x477338];
+const green = POLY ? B : new Builder({ kind: 'moss' }),
+  boulders = POLY ? B : new Builder({ kind: 'rock' });
 const moss = (x, y, z, r, flat = 0.35) => {
   const g = new THREE.IcosahedronGeometry(r, 1);
   g.scale(1, flat, 1);
-  B.add(g, x, y, z, pickOne(MOSS), { ry: rnd(6), wob: r * 0.16, shade: 0.2 });
+  green.add(g, x, y, z, pickOne(MOSS), { ry: rnd(6), wob: r * 0.16, shade: 0.2 });
 };
+const caps = [];
 const mushrooms = (x, z, y = 0.2) => {
-  for (let k = 0; k < 5; k++) {
-    const X = x + rnd(-0.22, 0.22),
-      Z = z + rnd(-0.22, 0.22),
-      h = rnd(0.08, 0.24);
-    B.cyl(0.012, 0.02, h, 5, X, y + h / 2, Z, 0xa8b8a0);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(rnd(0.05, 0.09), 0.06, 6), glowMat(0x3f9c8a));
-    cap.position.set(X, y + h + 0.02, Z);
-    scene.add(cap);
-  }
+  if (POLY) {
+    for (let k = 0; k < 5; k++) {
+      const X = x + rnd(-0.22, 0.22),
+        Z = z + rnd(-0.22, 0.22),
+        h = rnd(0.08, 0.24);
+      B.cyl(0.012, 0.02, h, 5, X, y + h / 2, Z, 0xa8b8a0);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(rnd(0.05, 0.09), 0.06, 6), glowMat(0x3f9c8a));
+      cap.position.set(X, y + h + 0.02, Z);
+      scene.add(cap);
+    }
+  } else
+    for (let k = 0; k < 3; k++) {
+      const size = rnd(0.35, 0.75),
+        spot = [x + rnd(-0.24, 0.24), y - 0.03 + 0.4 * size, z + rnd(-0.24, 0.24)],
+        turn = rnd(6);
+      caps.push((o) => {
+        o.scale.setScalar(size);
+        o.position.set(...spot);
+        o.rotation.y = turn;
+      });
+    }
   corridors.push({ x, y: y + 0.6, z, color: 0x2fd0a0, power: 0.35, dim: true });
 };
 const rock = (x, z, r) => {
   block(x, z, r * 0.8, r * 0.8);
-  B.add(new THREE.IcosahedronGeometry(r, 0), mid(x), r * 0.35, mid(z), pickOne(LOOKS.wet), {
+  boulders.add(new THREE.IcosahedronGeometry(r, 0), mid(x), r * 0.35, mid(z), pickOne(LOOKS.wet), {
     ry: rnd(6),
     rx: rnd(1),
     wob: r * 0.2,
@@ -784,7 +933,7 @@ banner(20, 3, 0, -1, 2.75, 1.1);
 swag(31, 7, 36, 6.4, 2.95, 0.5);
 swag(38, 6.4, 43.4, 7, 2.95, 0.5);
 bones(mid(20), mid(6) + 0.1);
-skull(mid(17) - 0.3, mid(3) - 0.5);
+skull(mid(17) - 0.3, mid(3) - 0.5, 0.1, 0.4);
 
 /* ---------- The Chapel ---------- */
 {
@@ -812,9 +961,9 @@ skull(mid(17) - 0.3, mid(3) - 0.5);
 bones(mid(28), mid(24) - 0.5, 2);
 bones(mid(18), mid(11), 2);
 bones(mid(26), mid(18) + 0.4, 2);
-skull(mid(9), mid(29) + 0.6);
-skull(mid(23), mid(29) + 0.7);
-skull(mid(23) + 0.25, mid(29) + 0.75);
+skull(mid(9), mid(29) + 0.6, 0.1, 2.8);
+skull(mid(23), mid(29) + 0.7, 0.1, 3.6);
+skull(mid(23) + 0.25, mid(29) + 0.75, 0.1, 2.9);
 for (let k = 0; k < 14; k++) {
   const c = pickOne([
     [15, 25],
@@ -896,10 +1045,136 @@ for (const [x, z, d] of [
 ])
   for (let k = 0; k < 4; k++)
     B.box(1.9, 0.22 * (k + 1), 0.5, mid(x), 0.11 * (k + 1), mid(z) + d * (0.9 + k * 0.5), 0x71819a, { wob: 0.01 });
+if (!POLY) {
+  green.build(scene);
+  boulders.build(scene);
+  // barrels: one picture of staves and hoops, wrapped round
+  const side = new THREE.LatheGeometry(
+      [
+        [0.35, 0],
+        [0.385, 0.15],
+        [0.425, 0.35],
+        [0.435, 0.47],
+        [0.425, 0.58],
+        [0.385, 0.78],
+        [0.35, 0.93],
+        [0.32, 0.93],
+        [0.32, 0.88],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      28,
+    ),
+    { uv, position } = side.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, position.getY(i) / 0.93);
+  const all = new THREE.InstancedMesh(side, looks.barrel, barrels.length),
+    at = new THREE.Object3D();
+  barrels.forEach(([x, z], i) => {
+    at.position.set(x, 0, z);
+    at.rotation.y = rnd(6);
+    at.updateMatrix();
+    all.setMatrixAt(i, at.matrix);
+    B.cyl(0.33, 0.33, 0.03, 14, x, 0.885, z, 0x5c3318);
+  });
+  all.castShadow = all.receiveShadow = true;
+  scene.add(all);
+}
+{
+  // three kinds of candle: the model's body and wick, where it stands, and how tall it is with its wick
+  const KINDS = [
+    ['Object_0', 'Object_1', 0.0563, 0.0006, 0.178],
+    ['Object_2', 'Object_3', -0.037, -0.0456, 0.105],
+    ['Object_4', 'Object_5', -0.056, 0.068, 0.075],
+  ];
+  const plainWax = () => {
+    const C = new Builder();
+    for (const [x, y, z, h] of wax) C.cyl(0.045, 0.055, h, 6, x, y + h / 2, z, 0xd9cba8);
+    C.build(scene);
+  };
+  KINDS.forEach(([body, wick, cx, cz, tall], kind) =>
+    strew(
+      scene,
+      'candles',
+      [body, wick],
+      wax
+        .filter((c) => (c[3] > 0.22 ? 0 : c[3] > 0.15 ? 1 : 2) === kind)
+        .map(([x, y, z, h, turn]) => (o) => {
+          const s = h / tall,
+            wide = Math.min(s, 1.55);
+          o.scale.set(wide, s, wide);
+          o.rotation.y = turn;
+          o.position.set(-cx * wide, 0, -cz * wide).applyEuler(o.rotation);
+          o.position.x += x;
+          o.position.y = y;
+          o.position.z += z;
+        }),
+      0xe6d8c0,
+      kind || POLY ? undefined : plainWax,
+    ),
+  );
+}
+strew(scene, 'flag', ['flag'], flags, 0xe8dccb);
+strew(scene, 'mushroom', ['Champignon_bleu_LP', 'Champignon_bleu_LP001', 'Champignon_bleu_LP002'], caps, 0x4f7f66);
+{
+  // five kinds of bone, each with its own middle, length and share of the heap
+  const KINDS = [
+    ['polySurface2', -18.5, 30.6, 0, 62],
+    ['polySurface5', 7.8, 26.6, -3.3, 50],
+    ['polySurface3', -33.8, 25.6, 0, 50],
+    ['polySurface4', 20.7, 30, 0, 60],
+    ['polySurface1', -4, 26.9, 0.4, 50],
+  ];
+  const plainBones = () => {
+    const C = new Builder();
+    for (const b of bonesLeft) plainBone(C, b);
+    C.build(scene);
+  };
+  if (POLY) plainBones();
+  else
+    KINDS.forEach(([name, x, y, z, long], kind) =>
+      strew(
+        scene,
+        'bones',
+        [name],
+        bonesLeft
+          .filter((b, i) => i % 5 === kind)
+          .map(([X, Z, len, ry, h]) => (o) => {
+            const s = (len * 1.15) / long,
+              c = new THREE.Vector3(x, y, z).multiplyScalar(s);
+            o.scale.setScalar(s);
+            o.rotation.set(0, ry, Math.PI / 2);
+            o.position.set(X, h, Z).sub(c.applyEuler(o.rotation));
+          }),
+        0xd8ccb4,
+        kind ? undefined : plainBones,
+      ),
+    );
+}
+layBones(scene, skulls, () => {
+  const plain = new Builder();
+  for (const s of skulls) plainSkull(plain, s);
+  plain.build(scene);
+});
+for (const m of cage.build(new THREE.Group()).children.slice()) {
+  m.castShadow = false;
+  scene.add(m);
+}
 B.build(scene);
 const daylight = (x, z, turn) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 2.2), glowMat(0x9cc4ea));
   m.material.fog = false;
+  if (!POLY) {
+    // night air: bright in the middle, dark towards the walls
+    const c = document.createElement('canvas'),
+      g = c.getContext('2d');
+    c.width = c.height = 128;
+    const glow = g.createRadialGradient(64, 46, 4, 64, 60, 74);
+    glow.addColorStop(0, '#d5e2ee');
+    glow.addColorStop(0.35, '#7f97ad');
+    glow.addColorStop(1, '#0c1420');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 128, 128);
+    m.material.map = new THREE.CanvasTexture(c);
+    m.material.map.colorSpace = THREE.SRGBColorSpace;
+  }
   m.position.set(x, 1.95, z);
   m.rotation.y = turn;
   scene.add(m);
@@ -909,20 +1184,22 @@ export const dawn = daylight(mid(18), mid(1) - 0.82, 0),
   entryLight = daylight(mid(15), mid(33) + 0.82, Math.PI);
 // moonlight shaft in the hall
 export const shaft = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.1, 2, 5.2, 10, 1, true),
-  new THREE.MeshBasicMaterial({
-    color: 0x7fa8d8,
-    transparent: true,
-    opacity: 0.05,
-    side: 2,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    fog: false,
-  }),
+  new THREE.CylinderGeometry(1.1, 2, 5.2, POLY ? 10 : 40, POLY ? 1 : 8, true),
+  !POLY
+    ? rayLook({ tall: 5.2, bars: 1, power: 0.3 })
+    : new THREE.MeshBasicMaterial({
+        color: 0x7fa8d8,
+        transparent: true,
+        opacity: 0.05,
+        side: 2,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      }),
 );
 shaft.position.set(mid(15), 2.6, mid(17));
 scene.add(shaft);
-export const grate = new THREE.Mesh(new THREE.PlaneGeometry(6, 2), glowMat(0x5c7ea8));
+export const grate = new THREE.Mesh(new THREE.PlaneGeometry(6, 2), POLY ? glowMat(0x5c7ea8) : nightSky());
 grate.position.set(mid(15), HIGH + 0.6, mid(17));
 grate.rotation.x = Math.PI / 2;
 scene.add(grate);
@@ -946,6 +1223,17 @@ scene.add(beams);
     fog: false,
   });
   const beam = (x, z, y, r, lean, strength) => {
+    if (!POLY) {
+      const g = new THREE.CylinderGeometry(r * 0.4, r, y, 28, 6, true),
+        p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + (0.5 - p.getY(i) / y) * lean);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, rayLook({ tall: y, power: strength * 3 }));
+      m.position.set(x, y / 2, z);
+      m.renderOrder = 4;
+      beams.add(m, pool(x + lean / 2, z, r * 1.5, strength * 3));
+      return;
+    }
     const g = new THREE.CylinderGeometry(r * 0.45, r, y, 7, 5, true).toNonIndexed(),
       p = g.attributes.position,
       c = new Float32Array(p.count * 3);

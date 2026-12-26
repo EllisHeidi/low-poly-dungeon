@@ -5,10 +5,13 @@ import { rnd, clamp, pickOne, angDiff, calm, dist } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, M } from './state.js';
 import { share, players, standing, forBoth, captionForBoth } from './team.js';
-import { S, I, ROOMS, mid, cell, solid, field, route, clearLine, freeNear } from './map.js';
+import { S, I, ROOMS, mid, cell, solid, field, route, clearLine, freeNear, wading } from './map.js';
 import { scene } from './world.js';
 import { POLY } from './look.js';
-import { part, joint, mat, makeEye, setEye } from './beast.js';
+import { part, joint, mat } from './beast.js';
+import { makeEye, setEye } from './eyes.js';
+import { model } from './puppet.js';
+import { Cyclops } from './cyclops.js';
 import { sfx as mySfx, caption as myCaption } from './sound.js';
 import { toast } from './hud.js';
 import { makeNoise } from './monster.js';
@@ -145,7 +148,37 @@ for (const [y, long] of [
     );
     limbs.push({ turn, hip, knee, s, y, phase: limbs.length * 2.1 });
   }
+// With the better graphics it is the one-eyed creature that pulls itself along on its hands
+let one = null;
+if (!POLY)
+  model('cyclops')
+    .then((file) => {
+      for (const o of [...body.children]) o.visible = false;
+      one = new Cyclops(file);
+      for (const m of one.meshes) m.material.color.setHex(0x9a958c);
+      body.add(one.root);
+    })
+    .catch(() => {});
+const now = { go: 0, leap: 0, up: 0, tilt: 0, look: 0 };
+function crawl(t) {
+  const hunt = C.state === 'hunt',
+    d = Math.min(...players().map((p) => (p.down || p.hidden ? 99 : dist(C, p)))),
+    listen = C.state === 'listen',
+    ease = (k, to, by) => (now[k] += (to - now[k]) * by);
+  body.position.set(C.x, 0, C.z);
+  body.rotation.y = C.yaw;
+  ease('go', clamp(C.speed / 2.2, 0, 1), 0.2);
+  ease('leap', hunt ? clamp((2.7 - d) / 1.2, 0, 1) : 0, 0.3); // the last steps it jumps at you
+  ease('up', listen ? 0.8 : C.state === 'still' ? 0.15 : 0, 0.08);
+  ease('tilt', listen ? Math.sin(t * 2.4) * 0.6 : Math.sin(t * 0.7) * 0.15, 0.1);
+  ease('look', listen ? Math.sin(t * 1.7) * 0.9 : Math.sin(C.gait) * 0.12 * now.go, 0.15);
+  const twitch = C.state === 'still' && Math.sin(t * 0.9) > 0.97 ? Math.sin(t * 50) * 0.12 : 0;
+  one.crawl({ gait: C.gait, t, ...now, tilt: now.tilt + twitch });
+  rage += ((hunt ? 1 : 0) - rage) * 0.2;
+  setEye(one.eye, 1, rage);
+}
 function pose(t) {
+  if (one) return crawl(t);
   const amp = clamp(C.speed / 3, 0, 1),
     twitch = C.state === 'still' && Math.sin(t * 0.9) > 0.97 ? Math.sin(t * 50) * 0.08 : 0;
   body.position.set(C.x, 0, C.z);
@@ -269,7 +302,10 @@ export function crawlerTick(dt, t) {
   } else C.speed *= Math.max(0, 1 - dt * 12);
   const before = C.gait;
   C.gait += C.speed * dt * 4.2;
-  if (C.speed > 0.4 && Math.floor(before / 1.4) !== Math.floor(C.gait / 1.4)) sfx.scuttle({ x: C.x, y: 0.1, z: C.z });
+  const stepped = (length) => C.speed > 0.4 && Math.floor(before / length) !== Math.floor(C.gait / length);
+  if (stepped(1.4)) sfx.scuttle({ x: C.x, y: 0.1, z: C.z });
+  // small quick splashes, not the heavy ones of the Listener
+  if (stepped(2.8) && wading(C.x, C.z)) sfx.wade(0.95, { x: C.x, y: 0.1, z: C.z }, 1.35);
 }
 export function drawCrawler(t, on) {
   body.visible = on && dist(C, P) < 30;

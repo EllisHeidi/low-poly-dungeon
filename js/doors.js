@@ -1,10 +1,12 @@
 // Wooden doors. Some are locked and can be picked, some are barred from one side, and the monster can open them too.
 import * as THREE from './three.js';
+import { POLY } from './look.js';
 import { rnd, clamp, dist } from './util.js';
 import { F, share } from './team.js';
 import { S, I, mid, cell, solid, tall, boxes } from './map.js';
 import { scene, Builder, WOOD, IRON } from './world.js';
 import './dungeon.js';
+import { dressDoor, dressPadlock } from './props.js';
 
 const PLANKS = [0x5f3d1f, 0x6b4624, 0x553519, 0x74502a];
 // [x, z, the way you walk through it, kind, for barred doors: the side the bar is on]
@@ -67,9 +69,11 @@ function makeDoor([x, z, axis, kind, barSide]) {
         .box(0.016, 0.05, 0.01, 0, -0.03, 0.032, 0x0a0605)
         .build(d.padlock.add(new THREE.Group()).children.at(-1)).position.z = s * 0.1;
     d.padlock.children[0].rotation.y = Math.PI;
-    d.padlock.position.set(1.02, 0.86, 0);
+    d.padlock.position.set(1.02, POLY ? 0.86 : 1.08, 0);
     leaf.add(d.padlock);
+    dressPadlock(d.padlock);
   }
+  dressDoor(leaf, d.padlock ? [d.padlock] : []);
   if (kind === 'barred') {
     d.bar = new THREE.Group();
     const side = axis === 'x' ? barSide : barSide;

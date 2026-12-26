@@ -1,6 +1,7 @@
 import * as THREE from './three.js';
 import { $, rnd } from './util.js';
 import { HIGH, mid } from './map.js';
+import { dressHand } from './props.js';
 import { REAL, POLY, looks, kindOf, tone, layPicture, carved, boulder, fire } from './look.js';
 
 /* ---------- Drawing setup ---------- */
@@ -54,8 +55,9 @@ export class Builder {
       geo = boulder(geo, wob);
       wob = 0;
     }
+    // about one wall stone in three is cracked rock
     const smooth = geo.userData.smooth,
-      kind = this.kind ?? (floor ? 'floor' : kindOf(color, stone)),
+      kind = this.kind ?? (floor ? 'floor' : stone && !POLY && Math.random() < 0.35 ? 'rock' : kindOf(color, stone)),
       g = geo.index ? geo.toNonIndexed() : geo.clone(),
       p = g.attributes.position;
     if (wob) {
@@ -250,6 +252,33 @@ cam.add(hand);
     }
   });
 }
+// A torn sleeve round the wrist, for the hand that came without an arm
+const sleeve = () => {
+  const g = new THREE.CylinderGeometry(0.036, 0.062, 0.34, 28, 22, true),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getX(i), p.getZ(i)),
+      y = p.getY(i),
+      fold = 1 + Math.sin(y * 95 + Math.sin(a * 2) * 1.4) * 0.05 + Math.sin(a * 5 + y * 40) * 0.035;
+    p.setXYZ(i, p.getX(i) * fold, y + (y > 0.16 ? Math.sin(a * 3) * 0.004 : 0), p.getZ(i) * fold);
+  }
+  g.rotateX(Math.PI); // wide towards you
+  g.scale(0.85, 1, 1);
+  g.translate(0.036, 0.225, 0.006);
+  g.computeVertexNormals();
+  const cloth = looks.cloth ?? looks.wood;
+  return {
+    geometry: g,
+    material: {
+      name: 'cloth',
+      map: cloth.map,
+      normalMap: cloth.normalMap,
+      dye: new THREE.Color(0x4a3426),
+      side: THREE.DoubleSide,
+    },
+  };
+};
+dressHand(hand, sleeve);
 // A faceted flame: three layers, each a wide base and a tall point
 export function makeFlame(size) {
   if (!POLY) return fire(size);

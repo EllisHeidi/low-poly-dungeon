@@ -1,6 +1,61 @@
 # Credits and licences
 
+## Creatures, cages, chests and other models
+These models are licensed under Creative Commons Attribution 4.0 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). You may use them, also in games you sell, as long as you name the makers. Keep this list and the line under the controls in the game.
+
+| File in `models/` | Title | Maker | Source |
+| --- | --- | --- | --- |
+| stitched.glb (the Listener, and prisoners) | creature ( rigged) | aziz, https://sketchfab.com/AZlZ | https://sketchfab.com/3d-models/creature-rigged-7e2e11ee98e340349c9f726dd34f7ffe |
+| cyclops.glb (the Crawler, and prisoners) | Lesser Cyclops Variant Rig | DM-913, https://sketchfab.com/SuperKapoo913 | https://sketchfab.com/3d-models/lesser-cyclops-variant-rig-40d31731af1b46b59addd81ed5750db0 |
+| cage.glb | Dungeon Cage | Samuel Francis Johnson (Oneironauticus), https://sketchfab.com/oneironauticus | https://sketchfab.com/3d-models/dungeon-cage-34dcb15847ef439eb9f0c991ae1078f8 |
+| bars.glb (the big cell) | Dungeon/Prison Bars + Door | Yukitsu-Senpai, https://sketchfab.com/yukitsu-senpai | https://sketchfab.com/3d-models/dungeonprison-bars-door-410e6acfc4c448d3835929e1b6d6df3a |
+| chest.glb | Medieval Chest | Nillusion, https://sketchfab.com/Nillusion | https://sketchfab.com/3d-models/medieval-chest-e84b6208cbb148ab9a32d6c52897dad1 |
+| door.glb | Wooden door. | Sam, https://sketchfab.com/rawpuwnzl | https://sketchfab.com/3d-models/wooden-door-e1773e5177454abea4410b442cd51bc3 |
+| torch.glb (on the walls and in your hand) | Torch | DJMaesen, https://sketchfab.com/bumstrum | https://sketchfab.com/3d-models/torch-238cd6056e2940debb4f67fc24c6df35 |
+| skull.glb | Skull game asset I made | Bazylonator, https://sketchfab.com/Bazylonator | https://sketchfab.com/3d-models/skull-game-asset-i-made-61934e2f9636438585f74dc900577c0c |
+| gold.glb (the chest in the ritual chamber) | Ornate Medieval Treasure Chest | mana5677, https://sketchfab.com/mana5677 | https://sketchfab.com/3d-models/ornate-medieval-treasure-chest-f751b2d9d1bc48e4a389eb01c9ac7ec4 |
+| flag.glb | Medieval Flag | Sousinho, https://sketchfab.com/sousinho | https://sketchfab.com/3d-models/medieval-flag-b807b00647a7417da3e8654c85f78d87 |
+| book.glb | Medieval Open Book 1 | J0Y, https://sketchfab.com/lloydrostek | https://sketchfab.com/3d-models/medieval-open-book-1-b30b6a9018f842e7b12622387979b0fa |
+| spear.glb | Spear | mr00T, https://sketchfab.com/mr00T | https://sketchfab.com/3d-models/spear-1c074105edcd442ca0432c05f080505d |
+| hammer.glb | Medieval War Hammer | Parelaxel, https://sketchfab.com/parelaxel | https://sketchfab.com/3d-models/medieval-war-hammer-665734b41cce4a49abeb757c3bda7705 |
+| bones.glb | Bones | Joshua Fox, https://sketchfab.com/Fox.joshua | https://sketchfab.com/3d-models/bones-925518d5d7ef4c7c94aa89c4b57ab394 |
+| mushroom.glb | Magic mushroom | DragonJojo, https://sketchfab.com/DragonJojo | https://sketchfab.com/3d-models/magic-mushroom-e35409589216483ea179f11c02c20270 |
+| padlock.glb and padlock-small.glb (lockpicking and locked doors) | Combination padlock | Virtual Museums of Małopolska, https://sketchfab.com/WirtualneMuzeaMalopolski | https://sketchfab.com/3d-models/combination-padlock-756916ba62b7489294fc9c862503c53d |
+| the three moss pictures in `images/surfaces/` | Moss | Game Piggs, https://sketchfab.com/GamePiggs | https://sketchfab.com/3d-models/moss-db433baaa538419a8502c079b35c7229 |
+
+Changed for this game: smaller pictures saved as WebP, parts of the files that are not used were left out, some shapes got fewer triangles, the gold chest was cut so that its lid opens, darker colours, clearer cracks in the skull, and all movement except the crouching prisoners is new and made by the game's code. The eyes are the game's own.
+
+### Candles (their own licence)
+candles.glb is "Candles set" by shuvalov.di (https://sketchfab.com/shuvalov.di), from https://sketchfab.com/3d-models/candles-set-f09212756bc94764a8bcfcd3c7e38f8e. Changed for this game: fewer triangles, smaller pictures, no flames. This one file, with these changes, is shared under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). If you change it and share it, use the same licence. The rest of the game is not under that licence.
+
+### Your hand
+hand.glb is the right hand of `generic-hand` from WebXR Input Profiles (https://github.com/immersive-web/webxr-input-profiles, npm package `@webxr-input-profiles/assets` 1.0.20). For this game its fingers were closed round the torch and it got skin, painted by a script. Its licence:
+
+> MIT License
+>
+> Copyright (c) 2019 Amazon
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is furnished
+> to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice (including the next
+> paragraph) shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+> FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+> OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+> WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+> OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Surfaces
+Rock (`dark_rock_02`) and barrel (`wooden_barrel`) are from Poly Haven, https://polyhaven.com, CC0 1.0. The moss is listed above. The rest:
+
 The pictures in `images/surfaces/` were made for this game by Claude with a script: patterns of noise for the bumps, cracks, wood grain, wrinkles and waves. Stone and metal also use photos from ambientCG (https://ambientcg.com), CC0 1.0: a concrete, a dirty plaster and a rusty metal. The photos came through the GitHub copy `itz019/tls-textures`, which gives ambientCG and CC0 as the source, so look up the originals before selling the game.
 
 ## Sounds
@@ -60,7 +115,6 @@ These were mixed for this game from several CC0 recordings each, slowed down, fi
 | drip1-4 | drip-1, drip-2, drip-3, drip-4 |
 | stone1-3 | impactMining_000, impactMining_002, impactGeneric_light_000, impactMining_001, impactMining_003, impactGeneric_light_001, impactMining_004, impactGeneric_light_002 |
 | air | wind-4, wind-2 |
-| flow | water_flow-2, water_flow-3 |
 | voices | crowd-1 |
 | depth | thunder-1, wind-1 |
 
@@ -129,8 +183,6 @@ These were mixed for this game from several CC0 recordings each, slowed down, fi
 | thunder-1 | OpenGameArt, original file "100-cc0-sfx-2/sfx_100_v2/sfx100v2_thunder_01.ogg" |
 | twig_snap-1 | OpenGameArt, original file "fantasy-sound-effects-tinysized-sfx/tinysized/sfx-cc0/wood-twigs-break-01.wav" |
 | twig_snap-2 | OpenGameArt, original file "fantasy-sound-effects-tinysized-sfx/tinysized/sfx-cc0/wood-twigs-break-02.wav" |
-| water_flow-2 | OpenGameArt, original file "100-cc0-sfx-2/sfx_100_v2/sfx100v2_loop_water_02.ogg" |
-| water_flow-3 | OpenGameArt, original file "40-cc0-water-splash-slime-sfx/water-splash-slime-sfx/loop_water_02.ogg" |
 | whoosh-4 | OpenGameArt, original file "100-cc0-sfx-2/sfx_100_v2/sfx100v2_air_02.ogg" |
 | wind-1 | OpenGameArt, original file "wind/wind/wind/Wind2.ogg" |
 | wind-2 | OpenGameArt, original file "wind/wind/wind/Wind.ogg" |

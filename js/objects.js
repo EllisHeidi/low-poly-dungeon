@@ -5,10 +5,11 @@ import './dungeon.js';
 import { resetDoors } from './doors.js';
 import { S, mid, I, solid, boxes, block, unblock } from './map.js';
 import { scene, Builder, glowMat, WOOD, IRON } from './world.js';
+import { dressChest, dressGold, hangPadlock } from './props.js';
 
 const FACE = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 };
 
-function makeChest() {
+function makeChest(room) {
   const o = new THREE.Group();
   scene.add(o);
   const b = new Builder(),
@@ -52,9 +53,12 @@ function makeChest() {
   o.add(padlock);
   const shine = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), glowMat(0xffcf70));
   shine.position.y = 0.56;
+  shine.name = 'shine';
   shine.visible = false;
   o.add(shine);
-  return { type: 'chest', o, lid, shine, padlock };
+  const chest = { type: 'chest', o, lid, shine, padlock };
+  room === 'ritual' ? dressGold(chest) : dressChest(chest);
+  return chest;
 }
 function makeCabinet() {
   const o = new THREE.Group();
@@ -80,9 +84,9 @@ export const CHEST_SPOTS = {
     [7, 23, 'E'],
   ],
   prison: [
-    [23, 27, 'N'],
-    [26, 22, 'S'],
-    [20, 27, 'N'],
+    [23, 22, 'S'],
+    [26, 24, 'W'],
+    [19, 26, 'E'],
   ],
   flood: [
     [1, 16, 'E'],
@@ -133,7 +137,7 @@ export const HIDE_SPOTS = [
     [21, 5, 'W'],
   ],
 ];
-export const chests = Object.keys(CHEST_SPOTS).map(makeChest),
+export const chests = Object.keys(CHEST_SPOTS).map((room) => makeChest(room)),
   cabinets = HIDE_SPOTS.map(makeCabinet);
 
 /* The two gates: the one you were dragged in through, and the way out */
@@ -148,8 +152,16 @@ function makeGate(x, z, front) {
     b.add(new THREE.ConeGeometry(0.06, 0.16, 4), -0.87 + k * 0.29, 0.05, 0, 0x5b5b67, { rx: Math.PI });
   }
   for (const y of [0.6, 1.35, 2.1, 2.8]) b.box(1.9, 0.09, 0.06, 0, y, 0, 0x4c4c57);
-  b.box(0.3, 0.34, 0.16, 0, 1.25, 0.05, 0xb08a3e).box(0.05, 0.12, 0.02, 0, 1.22, 0.14, 0x0a0808);
   b.build(o);
+  // the lock drops off when the gate opens
+  o.lock = new THREE.Group();
+  o.lock.position.set(0, 1.25, 0.1);
+  o.add(o.lock);
+  hangPadlock(o.lock, 1.75, 0, () => {
+    const p = new Builder();
+    p.box(0.3, 0.34, 0.16, 0, 0, -0.05, 0xb08a3e).box(0.05, 0.12, 0.02, 0, -0.03, 0.04, 0x0a0808);
+    p.build(o.lock);
+  });
   return o;
 }
 export const gateObj = makeGate(mid(18), mid(2) + 0.7, 1),
@@ -301,6 +313,7 @@ export function newLayout(choose = pickOne, plan) {
   gate.state = 'locked';
   gate.t = 0;
   gateObj.position.y = 0;
+  gateObj.lock.visible = true;
   gateBox.off = false;
   solid[I(18, 2)] = 1;
   return { places, loot };

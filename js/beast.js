@@ -2,6 +2,9 @@ import * as THREE from './three.js';
 import { clamp } from './util.js';
 import { scene } from './world.js';
 import { REAL, POLY, picture } from './look.js';
+import { makeEye, setEye } from './eyes.js';
+import { model } from './puppet.js';
+import { Stitched } from './stitched.js';
 
 // pictures of old, wrinkled skin
 const hide = POLY ? null : { color: picture('skin-color'), normal: picture('skin-normal'), rough: picture('skin-rough') };
@@ -305,54 +308,6 @@ part(
   maw,
   5,
 );
-// Eyes: black with a small white dot. They burn red once it has found you.
-const halo = (() => {
-  const c = document.createElement('canvas'),
-    g = c.getContext('2d');
-  c.width = c.height = 64;
-  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,255,255,.95)');
-  r.addColorStop(0.25, 'rgba(255,255,255,.35)');
-  r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-})();
-export function makeEye(parent, x, y, z, turn, tilt, size = 1) {
-  const eye = new THREE.Group(),
-    ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.047 * size, 1), new THREE.MeshBasicMaterial({ fog: false })),
-    dot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0115 * size, 1), new THREE.MeshBasicMaterial({ fog: false })),
-    glow = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
-    );
-  ball.scale.set(1, 0.78, 0.5);
-  ball.rotation.z = tilt;
-  dot.position.z = 0.022 * size;
-  if (!POLY) {
-    ball.geometry = new THREE.SphereGeometry(0.043 * size, 24, 16);
-    dot.geometry = new THREE.SphereGeometry(0.008 * size, 12, 8);
-  }
-  glow.position.z = 0.05 * size;
-  eye.add(ball, dot, glow);
-  eye.position.set(x, y, z);
-  eye.rotation.y = turn;
-  parent.add(eye);
-  return { eye, ball, dot, glow, size };
-}
-const BLACK = new THREE.Color(0x020203),
-  RED = new THREE.Color(0xff1206),
-  WHITE = new THREE.Color(0xffffff),
-  HOT = new THREE.Color(0xffc9b0);
-// open: 0 = shut, 1 = wide open.   rage: 0 = black with a white dot, 1 = red
-export function setEye({ eye, ball, dot, glow, size }, open, rage) {
-  eye.visible = open > 0.02;
-  eye.scale.y = open;
-  ball.material.color.lerpColors(BLACK, RED, rage);
-  dot.material.color.lerpColors(WHITE, HOT, rage);
-  glow.material.color.lerpColors(WHITE, RED, rage);
-  glow.material.opacity = open * ((!POLY ? 0.14 : 0.4) + rage * 0.6);
-  glow.scale.setScalar((!POLY ? 0.13 + rage * 0.07 : 0.15 + rage * 0.21) * size);
-}
 const eyes = [-1, 1].map((s) => makeEye(J.head, s * 0.082, 0.02, 0.2, s * 0.4, s * 0.42));
 // long uneven fangs round the snout
 for (let k = -4; k <= 4; k++) {
@@ -529,8 +484,46 @@ for (const s of [-1, 1]) {
   }
 }
 
-export const openEyes = (open, rage = 0) => eyes.forEach((e) => setEye(e, open, rage));
+/* With the better graphics the Listener wears the body of the stitched man. The joints above still lead every movement,
+   and he copies them. If his file cannot be loaded, you see the body above instead. */
+let man = null;
+if (!POLY)
+  model('stitched')
+    .then((file) => {
+      for (const o of [...beast.children]) o.visible = false;
+      man = new Stitched(file);
+      for (const m of man.meshes) m.material.color.setHex(0x9b938b); // years without light
+      beast.add(man.root);
+    })
+    .catch(() => {});
+const turned = (name) => {
+  const q = new THREE.Quaternion();
+  for (let o = J[name]; o && o !== beast; o = o.parent) q.premultiply(o.quaternion);
+  return q;
+};
+const X = new THREE.Vector3(1, 0, 0),
+  UP_LEG = new THREE.Quaternion().setFromAxisAngle(X, 0.42),
+  UP_SHIN = new THREE.Quaternion().setFromAxisAngle(X, -0.32);
+// where its face is, for the camera
+export const faceAt = () => (man ? man.eyes[0].eye.parent : J.head).getWorldPosition(new THREE.Vector3());
+export const openEyes = (open, rage = 0) => (man?.eyes ?? eyes).forEach((e) => setEye(e, open, rage));
 export function poseBeast(speed, mode, t, gait) {
+  poseJoints(speed, mode, t, gait);
+  if (!man) return;
+  const run = mode === 'chase' ? 1 : 0;
+  man.pose({
+    lean: J.spine.rotation.x * 0.95,
+    sway: J.spine.rotation.z,
+    twist: J.spine.rotation.y,
+    head: turned('head'),
+    // he has long human legs, so he does not crouch as low as the joints do
+    limb: (k) =>
+      k.startsWith('leg') ? turned(k).premultiply(UP_LEG) : k.startsWith('shin') ? turned(k).premultiply(UP_SHIN) : turned(k),
+    heel: (k) => Math.max(0, turned('leg' + k).x * 2 + 0.72) * 0.7,
+    claw: 0.35 + run * 0.65,
+  });
+}
+function poseJoints(speed, mode, t, gait) {
   const amp = clamp(speed / 3, 0, 1) * 0.55 + (speed > 0.1 ? 0.16 : 0),
     run = mode === 'chase' ? 1 : 0,
     still = speed < 0.1 ? 1 : 0,

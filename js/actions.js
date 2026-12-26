@@ -6,6 +6,7 @@ import { G, P, M, keys } from './state.js';
 import { F, share, huntsMe, forBoth, captionForBoth } from './team.js';
 import { I, cell, tall } from './map.js';
 import { scene, cam, V } from './world.js';
+import { slipped } from './lockview.js';
 import { chests, cabinets, notes, gate, gateBox, gateObj, entry } from './objects.js';
 import { doors, openDoor, shutDoor, unlock, barHere } from './doors.js';
 import { sfx as mySfx, caption as myCaption } from './sound.js';
@@ -335,7 +336,8 @@ export function lockTick(dt) {
   L.notch = notch;
   L.on = on;
   const strong = $('caps').checked || c.easy ? 0.65 : 0.28;
-  $('glow').setAttribute('opacity', on ? strong : clamp(1 - (off - w) / 14, 0, 1) * strong * 0.3);
+  L.glow = on ? strong : clamp(1 - (off - w) / 14, 0, 1) * strong * 0.3;
+  $('glow').setAttribute('opacity', L.glow);
   $('pick').setAttribute('transform', `rotate(${L.angle + (on && !calm ? Math.sin(performance.now() / 28) * 0.9 : 0)})`);
   P.yaw += angDiff(Math.atan2(-(c.x - P.x), -(c.z - P.z)), P.yaw) * Math.min(1, dt * 6);
   P.pitch += (-0.5 - P.pitch) * Math.min(1, dt * 6);
@@ -366,6 +368,7 @@ export function setPin() {
     }
   } else {
     sfx.scrape();
+    slipped();
     caption('The pick scrapes loudly', null, true);
     G.shake = calm ? 0 : 0.02;
     makeNoise(c.x, c.z, TUNE.noiseScrape);
@@ -426,6 +429,7 @@ export function chestTick(c, dt) {
 export function gateTick(dt) {
   if (gate.state !== 'opening') return;
   gate.t += dt;
+  gateObj.lock.visible = false;
   gateObj.position.y = clamp(gate.t / 4, 0, 1) * 2.7;
   if (gate.t >= 4) {
     gate.state = 'open';

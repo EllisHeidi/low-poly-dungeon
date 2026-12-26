@@ -4,10 +4,12 @@ import { TUNE } from './config.js';
 import { POLY, clock } from './look.js';
 import { G, P, M } from './state.js';
 import { corridors, lamps, flames, dawn, entryLight, shaft, grate, glows, beams, dust } from './dungeon.js';
+import { drawLock } from './lockview.js';
 import { cam, torchLight, hand, flame, warmLights, coldLights, skyLight, gateLight, moon, V } from './world.js';
-import { beast, J, poseBeast, openEyes } from './beast.js';
+import { beast, faceAt, poseBeast, openEyes } from './beast.js';
 import { waterTick } from './water.js';
-import { drawCrawler } from './crawler.js';
+import { C, drawCrawler } from './crawler.js';
+import { drawCaptives } from './captives.js';
 import { drawFriend } from './friend.js';
 import { drawHaunt } from './haunt.js';
 import { drawScare } from './scares.js';
@@ -37,7 +39,7 @@ export function dieTick(dt) {
   P.torch = true;
   P.fuel = Math.max(P.fuel, 0.2);
   if (!calm) G.shake = 0.03;
-  const face = J.head.getWorldPosition(V());
+  const face = faceAt();
   P.pitch +=
     (Math.atan2(face.y - 0.08 - P.y, Math.max(0.3, Math.hypot(face.x - P.x, face.z - P.z))) - P.pitch) * Math.min(1, dt * 12);
 }
@@ -70,7 +72,7 @@ export function viewTick(dt, t) {
   moon.intensity = 38 * light;
   dawn.material.color.setHex(0x9cc4ea).multiplyScalar(Math.max(light, G.hunted && !G.scare ? 1 : 0));
   entryLight.material.color.setHex(0x9cc4ea).multiplyScalar(film ? light : 0.05);
-  waterTick(t, calm, film ? cam.position : P, { x: P.x, z: P.z, speed: film ? 0 : P.moving }, M);
+  waterTick(t, calm, film ? cam.position : P, { x: P.x, z: P.z, speed: film ? 0 : P.moving }, M, C);
   grate.visible = shaft.visible = light > 0.3;
   beams.visible = dust.visible = light > 0.2;
   if (!calm) dust.position.set(Math.sin(t * 0.11) * 0.25, Math.sin(t * 0.17) * 0.18, Math.cos(t * 0.13) * 0.25);
@@ -94,6 +96,8 @@ export function viewTick(dt, t) {
   shareLights(coldLights, corridors, film ? cam.position : P, (film ? 4.5 : 1.5) * light, 0x3f9dff);
   drawFriend(dt, t, G.mode === 'play' || G.mode === 'dying');
   drawCrawler(t, G.mode === 'play' || G.mode === 'dying');
+  drawLock(t, dt);
+  drawCaptives(t, G.mode === 'play' || G.mode === 'dying');
   if (film) {
     drawHaunt(t, false);
     hand.position.set(cam.aspect < 1 ? 0.13 : 0.27, -0.13, -0.42);

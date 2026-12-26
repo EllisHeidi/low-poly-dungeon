@@ -33,6 +33,9 @@ There is nothing to build or install.
 | `js/monster.js` | What the monster hears, sees and decides |
 | `js/beast.js` | The monster's body and how it moves |
 | `js/crawler.js` | The Crawler in the catacombs: it bites, and its scream calls the Listener |
+| `js/puppet.js`, `js/stitched.js`, `js/cyclops.js`, `js/eyes.js` | Loads the creature models in `models/` and moves their bones: walking, crawling, leaping |
+| `js/captives.js` | The creatures in cells and cages |
+| `js/blood.js` | Blood on the floor |
 | `js/doors.js` | Doors, locked doors and barred shortcuts |
 | `js/water.js` | The deep water in the flooded tunnels |
 | `js/dread.js` | Decides when to be quiet and when to frighten you: noises, footsteps behind you, silence |

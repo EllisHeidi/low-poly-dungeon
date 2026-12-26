@@ -57,7 +57,6 @@ const FILES = {
   // loops
   air: 0,
   depth: 0,
-  flow: 0,
   voices: 0,
   wind: 0,
   fire: 0,
@@ -82,7 +81,7 @@ export function soundsArrived(progress, seconds = 9) {
 }
 
 // for testing: how loud each background loop is now
-export const loopLevels = () => Object.fromEntries(['air', 'depth', 'flow', 'voices'].map((n) => [n, loops[n].gain.value]));
+export const loopLevels = () => Object.fromEntries(['air', 'depth', 'voices'].map((n) => [n, loops[n].gain.value]));
 let AC = null,
   drone,
   bed,
@@ -236,7 +235,6 @@ function startLoops() {
     wind: loop('wind', 0.7, bed),
     air: loop('air', 1, bed),
     depth: loop('depth', 1, bed),
-    flow: loop('flow', 1, bed),
     voices: loop('voices', 1, bed),
     fire: loop('fire', 1, master),
     breath: loop('breath', 1, muffle),
@@ -520,7 +518,7 @@ export const sfx = {
   douse: (p) => play('torchOut', { pos: p, gain: 0.65, echo: 0.3 }),
   whoomp: (p) => play('torchOn', { pos: p, gain: 0.45, echo: 0.3 }),
   splash: () => play('wade', { gain: 0.3, rate: 1.2, wobble: 0.15 }),
-  wade: (g, p) => play('wade', { pos: p, gain: g * 0.6, rate: p ? 0.8 : 1, wobble: 0.12 }),
+  wade: (g, p, rate = p ? 0.8 : 1) => play('wade', { pos: p, gain: g * 0.6, rate, wobble: 0.12 }),
   doorOpen: (p, soft) => play('doorOpen', { pos: p, gain: soft ? 0.4 : 1.15, rate: soft ? 0.75 : 1 }),
   doorShut: (p, soft) => play('doorShut', { pos: p, gain: soft ? 0.25 : 0.85, rate: soft ? 0.9 : 1 }),
   unbar: (p) => {
@@ -777,7 +775,6 @@ export function background(tension, silent, safe) {
   if (loops) {
     loops.air.gain.setTargetAtTime(safe ? 0.25 : 0.6, t, 2);
     loops.depth.gain.setTargetAtTime(safe ? 0 : 0.3 + tension * 0.6, t, 2);
-    loops.flow.gain.setTargetAtTime(nearRoom('flood', 18) ** 2 * 1.7, t, 0.6);
     loops.voices.gain.setTargetAtTime(nearRoom('ritual', 12) ** 2 * (0.7 + tension), t, 1); // a crowd, far too slow
   }
   rumble.gain.setTargetAtTime(safe ? 0 : 0.04 + tension * 0.22, t, 1.2);

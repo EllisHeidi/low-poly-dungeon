@@ -8,7 +8,7 @@ import { ROOMS, mid, solid, tall, I, W, H, clearLine, safeAt } from './map.js';
 import { HAUNT_SMALL, HAUNT_BIG } from './haunt.js';
 import { sfx, caption, background } from './sound.js';
 
-const D = { phase: 'quiet', left: 30, small: 0, tension: 0, heart: 0, drip: 2, follow: null, last: [], noise: '' };
+const D = { phase: 'quiet', left: 30, small: 0, tension: 0, heart: 0, next: 2, follow: null, last: [], noise: '' };
 export const director = D; // for testing
 export function resetDread() {
   Object.assign(D, {
@@ -17,7 +17,7 @@ export function resetDread() {
     small: 0,
     tension: 0,
     heart: 0,
-    drip: 2,
+    next: 2,
     follow: null,
     last: [],
     noise: '',
@@ -69,8 +69,6 @@ const rare = (name, seconds) => {
 
 /* The old building itself. These mean nothing, which is why you keep listening. */
 export const NOISES = {
-  drip: (p) => sfx.drip({ ...p, y: 2 }),
-  drips: (p) => [0, 0.5, 0.9].forEach((d) => later(d, () => sfx.drip({ ...p, y: 2 }))),
   rats: (p) => {
     sfx.patter({ ...p, y: 0.1 });
     if (Math.random() < 0.6) later(0.3, () => sfx.squeak({ ...p, y: 0.1 }));
@@ -81,13 +79,14 @@ export const NOISES = {
   chain: (p) => sfx.chains({ ...p, y: 2.4 }),
 };
 function noiseTick(dt) {
-  if ((D.drip -= dt) > 0) return;
+  if ((D.next -= dt) > 0) return;
   // the gaps are uneven: sometimes two sounds together, sometimes a long nothing
-  D.drip = Math.random() < 0.2 ? rnd(9, 16) : rnd(1.5, 7);
+  D.next = Math.random() < 0.2 ? rnd(9, 16) : rnd(1.5, 7);
+  if (Math.random() < 0.35) return;
   const p = pickOne(cells((c) => c.d > 3 && c.d < 16));
   if (!p) return;
   const names = Object.keys(NOISES).filter((n) => n !== D.noise);
-  D.noise = Math.random() < 0.35 && D.noise !== 'drip' ? 'drip' : pickOne(names);
+  D.noise = pickOne(names);
   NOISES[D.noise](p);
 }
 

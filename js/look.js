@@ -27,6 +27,8 @@ export function picture(name) {
   t.anisotropy = REAL ? 8 : 2;
   return t;
 }
+// anything else the loading screen should wait for
+export const waitFor = (promise) => waiting.push(promise.catch(() => {}));
 export const picturesArrived = () => Promise.all(waiting);
 
 /* ---------- Which material a colour stands for ---------- */
@@ -49,6 +51,8 @@ const GREY = {
   metal: [0.4, 0.4],
   brass: [0.1, 0.1],
   cloth: [0.25, 0.1],
+  rock: [0.6, 0.35],
+  moss: [0.2, 0.1],
 };
 export function tone(color, kind) {
   if (POLY) return color;
@@ -56,7 +60,7 @@ export function tone(color, kind) {
   return color.lerp(new THREE.Color(l, l, l), GREY[kind][REAL ? 0 : 1]);
 }
 // Where each triangle lies on the picture, seen from the side it faces most. Wood grain runs along the longest side
-const SIZE = { wood: 1.1, metal: 1.6, brass: 1.6, cloth: 1.4 };
+const SIZE = { wood: 1.1, metal: 1.6, brass: 1.6, cloth: 1.4, rock: 0.7, moss: 1.8 };
 export function layPicture(geo, flat, kind) {
   const p = flat.attributes.position,
     ou = Math.random() * 7,
@@ -220,6 +224,11 @@ if (!POLY) {
   looks.metal = make('metal', 4, 1, { metalness: 0.55, roughness: 0.75 });
   looks.brass = make('metal', 2.4, 0.6, { metalness: 0.75, roughness: 0.5 });
   looks.cloth = make('stone', 2, 0.3);
+  looks.rock = make('rock', 1.7, REAL ? 1.7 : 1);
+  placed(looks.rock, false);
+  looks.moss = make('moss', 1.05, 1.8);
+  looks.barrel = make('barrel', 0.5, 1);
+  looks.barrel.vertexColors = false;
 }
 
 /* ---------- Fire ---------- */

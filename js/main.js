@@ -13,6 +13,7 @@ import { resetPlayer, playerTick } from './player.js';
 import { resetMonster, monsterTick, wake, giveUp } from './monster.js';
 import { doorsTick } from './doors.js';
 import { resetCrawler, crawlerTick } from './crawler.js';
+import { resetCaptives } from './captives.js';
 import { F, share, guest, players, standing, resetFriend } from './team.js';
 import { setUpTeam, go, leave, teamTick, followMonsters, forgetMonsters, besideHost } from './coop.js';
 import { setUpInstall, keepForOffline } from './install.js';
@@ -33,6 +34,7 @@ function newGame(plan) {
   resetMonster();
   resetScares();
   resetCrawler();
+  resetCaptives();
   G.stones.forEach((s) => scene.remove(s.m));
   Object.assign(G, {
     stones: [],

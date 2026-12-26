@@ -47,7 +47,7 @@ export function use() {
     toast('No keyhole on this side. He knows how you work');
   } else if (t.type === 'note') {
     t.read = true;
-    if (notes.every((n) => n.read)) toast('That was the last note. Now you know what it was', 5);
+    if (notes.every((n) => n.read)) toast('That was the last note. Now you remember all of it', 5);
     sfx.paper();
     showNote(t);
   } else if (!P.key) {

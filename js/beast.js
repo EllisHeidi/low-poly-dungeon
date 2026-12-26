@@ -172,36 +172,51 @@ part(
   maw,
   5,
 );
-// eyes that glow in the dark, each with a soft halo
+// Eyes: black with a small white dot. They burn red once it has found you.
 const halo = (() => {
   const c = document.createElement('canvas'),
     g = c.getContext('2d');
   c.width = c.height = 64;
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(235,243,255,.9)');
-  r.addColorStop(0.25, 'rgba(200,220,255,.35)');
-  r.addColorStop(1, 'rgba(160,190,255,0)');
+  r.addColorStop(0, 'rgba(255,255,255,.95)');
+  r.addColorStop(0.25, 'rgba(255,255,255,.35)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
-const eyes = [];
-for (const s of [-1, 1]) {
-  const eye = new THREE.Group();
-  const white = new THREE.Mesh(new THREE.IcosahedronGeometry(0.04), new THREE.MeshBasicMaterial({ color: 0xfaf4ec, fog: false }));
-  white.scale.set(1, 0.74, 0.5);
-  white.rotation.z = s * 0.42;
-  eye.add(white);
-  eye.position.set(s * 0.082, 0.02, 0.2);
-  eye.rotation.y = s * 0.4;
-  J.head.add(eye);
-  const glow = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
-  );
-  glow.position.set(s * 0.088, 0.02, 0.25);
-  J.head.add(glow);
-  eyes.push([eye, glow]);
+export function makeEye(parent, x, y, z, turn, tilt, size = 1) {
+  const eye = new THREE.Group(),
+    ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.047 * size, 1), new THREE.MeshBasicMaterial({ fog: false })),
+    dot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0115 * size, 1), new THREE.MeshBasicMaterial({ fog: false })),
+    glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+  ball.scale.set(1, 0.78, 0.5);
+  ball.rotation.z = tilt;
+  dot.position.z = 0.022 * size;
+  glow.position.z = 0.05 * size;
+  eye.add(ball, dot, glow);
+  eye.position.set(x, y, z);
+  eye.rotation.y = turn;
+  parent.add(eye);
+  return { eye, ball, dot, glow, size };
 }
+const BLACK = new THREE.Color(0x020203),
+  RED = new THREE.Color(0xff1206),
+  WHITE = new THREE.Color(0xffffff),
+  HOT = new THREE.Color(0xffc9b0);
+// open: 0 = shut, 1 = wide open.   rage: 0 = black with a white dot, 1 = red
+export function setEye({ eye, ball, dot, glow, size }, open, rage) {
+  eye.visible = open > 0.02;
+  eye.scale.y = open;
+  ball.material.color.lerpColors(BLACK, RED, rage);
+  dot.material.color.lerpColors(WHITE, HOT, rage);
+  glow.material.color.lerpColors(WHITE, RED, rage);
+  glow.material.opacity = open * (0.4 + rage * 0.6);
+  glow.scale.setScalar((0.15 + rage * 0.21) * size);
+}
+const eyes = [-1, 1].map((s) => makeEye(J.head, s * 0.082, 0.02, 0.2, s * 0.4, s * 0.42));
 // long uneven fangs round the snout
 for (let k = -4; k <= 4; k++) {
   const a = k * 0.3,
@@ -377,15 +392,7 @@ for (const s of [-1, 1]) {
   }
 }
 
-// 0 = shut, 1 = wide open
-export function openEyes(k) {
-  for (const [eye, glow] of eyes) {
-    eye.visible = glow.visible = k > 0.02;
-    eye.scale.y = k;
-    glow.scale.set(0.3, 0.3 * (0.25 + 0.75 * k), 1);
-    glow.material.opacity = k;
-  }
-}
+export const openEyes = (open, rage = 0) => eyes.forEach((e) => setEye(e, open, rage));
 export function poseBeast(speed, mode, t, gait) {
   const amp = clamp(speed / 3, 0, 1) * 0.55 + (speed > 0.1 ? 0.16 : 0),
     run = mode === 'chase' ? 1 : 0,

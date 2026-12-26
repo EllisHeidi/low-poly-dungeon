@@ -3,6 +3,7 @@ import { $, touchy } from './util.js';
 import { G, P } from './state.js';
 import { gate, notes } from './objects.js';
 import { barHere } from './doors.js';
+import { micOn, micLevel, voiceWord } from './mic.js';
 
 const ICON = {
   life: '<svg viewBox="0 0 24 24"><path d="M12 21 3 12V7l4-4 5 4 5-4 4 4v5z" fill="#c4372b"/></svg>',
@@ -50,7 +51,17 @@ export function showNote(n) {
   G.note = n;
   $('note').hidden = !n;
   if (!n) return;
-  $('note').firstElementChild.textContent = n.text;
+  hideToast();
+  const [head, text] = $('note').children;
+  head.textContent = n.head;
+  // every second part was scratched out by whoever wrote it, but you can still read it
+  text.replaceChildren(
+    ...n.text.split('~').map((words, k) => {
+      const e = document.createElement(k % 2 ? 's' : 'span');
+      e.textContent = words;
+      return e;
+    }),
+  );
   $('note').lastElementChild.textContent = `Note ${notes.filter((x) => x.read).length} of ${notes.length}`;
 }
 const doorWord = (d) =>
@@ -72,6 +83,11 @@ export function hudTick(dt, target) {
   drawHud();
   $('stamina').className = (P.stamina < 0.99 ? 'on ' : '') + (P.tired ? 'tired' : '');
   $('stamina').firstElementChild.textContent = P.tired ? 'Out of breath' : 'Stamina';
+  $('voice').hidden = !micOn();
+  if (micOn()) {
+    $('voicebar').style.width = Math.min(100, micLevel() * 50) + '%';
+    $('voiceword').textContent = voiceWord();
+  }
   $('stambar').style.width = P.stamina * 100 + '%';
   $('breath').hidden = !P.hidden;
   if (P.hidden) {

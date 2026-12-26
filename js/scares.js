@@ -100,7 +100,7 @@ export function drawScare(t) {
   beast.position.set(s.at.x + (P.x - s.at.x) * rush, 0, s.at.z + (P.z - s.at.z) * rush);
   beast.rotation.y = Math.atan2(P.x - s.at.x, P.z - s.at.z);
   poseBeast(0, s.stage === 3 ? 'chase' : 'idle', t, 0);
-  openEyes(clamp((s.t - 2.6) / 0.35, 0, 1));
+  openEyes(clamp((s.t - 2.6) / 0.35, 0, 1), s.stage === 3 ? clamp((s.t - s.roar) / 0.15, 0, 1) : 0);
 }
 export function scaresTick(dt) {
   G.gutter = Math.max(0, G.gutter - dt);

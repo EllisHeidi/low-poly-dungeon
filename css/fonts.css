@@ -1,0 +1,37 @@
+/* The three typefaces, kept with the game so it also works without internet. Licence: fonts/LICENSE-*.txt (SIL Open Font License) */
+@font-face {
+  font-family: 'Grenze';
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/grenze-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/alegreya-sans-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/alegreya-sans-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/alegreya-sans-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Grenze Gotisch';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/grenze-gotisch-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Grenze Gotisch';
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/grenze-gotisch-700.woff2') format('woff2');
+}

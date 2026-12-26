@@ -1,4 +1,4 @@
-// The Crawler. It lives in the catacombs, hears every step near it, and cannot smell or feel heat.
+// The Crawler. It lives in the catacombs, is blind, hears every step near it, and cannot smell or feel heat.
 // It never kills. It bites, and its scream brings the Listener.
 import * as THREE from './three.js';
 import { rnd, clamp, pickOne, angDiff, calm, dist } from './util.js';
@@ -6,7 +6,7 @@ import { TUNE } from './config.js';
 import { G, P, M } from './state.js';
 import { S, I, ROOMS, mid, cell, solid, field, route, clearLine, freeNear } from './map.js';
 import { scene } from './world.js';
-import { part, joint, mat } from './beast.js';
+import { part, joint, mat, makeEye, setEye } from './beast.js';
 import { sfx, caption } from './sound.js';
 import { toast } from './hud.js';
 import { makeNoise } from './monster.js';
@@ -20,7 +20,7 @@ const HOME = [
   [13, 9],
 ];
 
-/* ---------- Its body: pale, thin, no eyes, six limbs that bend the wrong way ---------- */
+/* ---------- Its body: pale, thin, blind, six limbs that bend the wrong way ---------- */
 const body = new THREE.Group(),
   limbs = [];
 scene.add(body);
@@ -76,6 +76,13 @@ part(
   skin,
   8,
 );
+// on top of its head, looking forwards and up at you
+const eyes = [-1, 1].map((s) => {
+  const e = makeEye(skull, s * 0.07, 0.17, -0.08, s * 0.5, s * 0.3, 0.8);
+  e.eye.rotation.x = -2.2;
+  return e;
+});
+let rage = 0;
 // the mouth opens sideways
 const jaws = [-1, 1].map((s) => {
   const j = joint(skull, s * 0.03, 0.12, 0.05);
@@ -147,6 +154,8 @@ function pose(t) {
   neck.rotation.x = -0.35 + (C.state === 'listen' ? Math.sin(t * 2.4) * 0.35 : 0) + twitch;
   skull.rotation.y = C.state === 'listen' ? Math.sin(t * 5) * 0.6 : twitch * 3;
   const gape = C.state === 'hunt' ? 0.5 + Math.sin(t * 30) * 0.12 : 0.07;
+  rage += ((C.state === 'hunt' ? 1 : 0) - rage) * 0.2;
+  eyes.forEach((e) => setEye(e, 1, rage));
   jaws[0].rotation.z = gape;
   jaws[1].rotation.z = -gape;
   for (const l of limbs) {

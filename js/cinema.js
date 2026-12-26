@@ -4,152 +4,14 @@ import { $, clamp, calm, dist, pickOne } from './util.js';
 import { G, P, M } from './state.js';
 import { mid, ROOMS, HUNTED, route } from './map.js';
 import { scene, cam, torchLight, resize } from './world.js';
-import { entryObj } from './objects.js';
 import { beast, poseBeast, openEyes } from './beast.js';
-import { guard, placeGuard, guardLight, boots } from './guard.js';
+import { intro, clearIntro } from './intro.js';
+import { smooth, turn, mix, fade, zoom, look, lamp, showBeast } from './filmkit.js';
 import { outside, OUT, HAZE, CHAPEL } from './outside.js';
 import { sfx, hush, morning } from './sound.js';
 
-const smooth = (a, b, v) => {
-  const k = clamp((v - a) / (b - a), 0, 1);
-  return k * k * (3 - 2 * k);
-};
-const turn = (a, b, v) => (calm ? (v > (a + b) / 2 ? 1 : 0) : smooth(a, b, v)); // cut instead of swinging round
-const mix = (a, b, k) => a + (b - a) * k;
-// The intro is told along one line: u goes out through the entrance gate, and Z is the middle of it
-const Z = 35,
-  AXIS = mid(15);
-const spot = (u, z) => ({ x: AXIS - (z - Z), z: u + 16 });
-const lookAlong = (u, y, z, au, ay, az, roll) => {
-  const a = spot(u, z),
-    b = spot(au, az);
-  look(a.x, y, a.z, b.x, ay, b.z, roll);
-};
 let film = null,
   time = 0;
-
-const fade = (k, color = '#030306') => {
-  $('fade').style.background = color;
-  $('fade').style.opacity = k;
-};
-const wide = () => (cam.aspect < 1 ? 84 : 72);
-const zoom = (k) => {
-  cam.fov = wide() * k;
-  cam.updateProjectionMatrix();
-};
-// Your ears go where the camera goes
-function look(x, y, z, ax, ay, az, roll = 0) {
-  const s = calm ? 0 : G.shake;
-  cam.position.set(x + (Math.random() - 0.5) * s, y + (Math.random() - 0.5) * s, z + (Math.random() - 0.5) * s);
-  cam.lookAt(ax, ay, az);
-  if (!calm) cam.rotateZ(roll);
-  Object.assign(P, { x, z, yaw: Math.atan2(x - ax, z - az) });
-}
-const lamp = (pos, power) => {
-  torchLight.position.set(...pos);
-  G.glow = power;
-};
-const showBeast = (x, z, yaw, speed, mode, t, gait = 0) => {
-  beast.visible = true;
-  beast.position.set(x, 0, z);
-  beast.rotation.y = yaw;
-  Object.assign(M, { x, z });
-  poseBeast(speed, mode, t, gait);
-};
-
-/* ---------- How you got here ---------- */
-const DROP = 42.6; // where he lets go of you
-const START = mid(30);
-const intro = {
-  length: 34,
-  lines: [
-    [0.8, 4.6, 'For three winters you made locks for Warden Harrow. You never asked what he kept behind them.'],
-    [5.7, 2.6, 'Then you asked.'],
-    [12.2, 4.4, 'He shut you in with a lock you built yourself.'],
-    [18.6, 3.2, 'You are not alone down here.'],
-    [22, 4.6, 'The prisoners called it the Listener. It is blind, but it hears every step, and it feels the heat of a flame.'],
-    [28.2, 5.4, 'There is another way out, the Lower Gate, and one of the chests still holds its key. Be quiet.'],
-  ],
-  cues: [
-    ...[0.2, 1.4, 2.6, 3.8, 5, 6.2, 7.4].map((t) => [t, () => sfx.drag()]),
-    ...[0.5, 1.15, 1.8, 2.45, 3.1, 3.75, 4.4, 5.05, 5.7, 6.35, 7, 7.65].map((t) => [t, () => sfx.boot(guard.position)]),
-    [8.4, () => sfx.fall()],
-    ...[9.4, 10, 10.6, 11.2].map((t) => [t, () => sfx.boot(guard.position)]),
-    [11.55, () => sfx.chains({ ...spot(48, Z), y: 2 })],
-    [
-      12,
-      () => {
-        sfx.slam({ ...spot(47, Z), y: 1 });
-        sfx.gateShut({ ...spot(47, Z), y: 1 });
-        G.shake = 0.12;
-      },
-    ],
-    [13.4, () => sfx.pin()],
-    ...[14.9, 15.5, 16.1].map((t) => [t, () => sfx.boot(guard.position)]),
-    [17.4, () => sfx.slam({ ...spot(56, Z), y: 3 })],
-    [18.4, () => (G.breath = 1.4)],
-    [21.2, () => sfx.dread()],
-    [25.6, () => sfx.growl({ ...spot(DROP - 1.5, Z), y: 1.4 })],
-    [27.4, () => (G.breath = 0)],
-    [28.4, () => sfx.light()],
-  ],
-  view(t) {
-    beast.visible = guard.visible = boots.visible = G.hand = false;
-    zoom(mix(0.86, 1, smooth(29, 33, t)));
-    if (t < 8.4) {
-      // 1. dragged in by the feet
-      const x = 46.2 - t * 0.71,
-        sway = calm ? 0 : Math.sin(t * 4.8);
-      placeGuard(spot(x, Z + 0.1).x, 0, spot(x, Z + 0.1).z, Math.PI, t * 4.8, t);
-      boots.visible = true;
-      boots.position.set(spot(0, Z - 0.02).x, 0.12 + sway * 0.012, spot(x + 1.5, Z).z);
-      boots.rotation.y = Math.PI;
-      entryObj.position.y = 2.7;
-      lookAlong(x + 2.35, 0.82 + sway * 0.02, Z + sway * 0.03, x - 1, 1.02, Z + 0.15 + sway * 0.05, sway * 0.03);
-      lamp(guardLight(), 24);
-      fade(Math.max(1 - t / 1.2, smooth(8.05, 8.3, t)));
-    } else if (t < 18) {
-      // 2. the gate comes down, he looks at you, and takes the light with him
-      const s = t - 8.4,
-        out = s > 5.9 ? (s - 5.9) * 1.1 : 0,
-        x = Math.min(49.3, 46.3 + s * 1.15) + out,
-        still = x === 49.3,
-        step = clamp(Math.ceil((x - 49.65) / 0.5), 0, 4) * 0.22;
-      placeGuard(spot(x, Z + 0.25).x, step, spot(x, Z + 0.25).z, still && s > 3 ? Math.PI : 0, still ? 0 : x * 5, t);
-      if (x > 51.6) guard.visible = false;
-      entryObj.position.y = 2.7 * (1 - clamp((s - 3.2) / 0.4, 0, 1) ** 2);
-      const roll = calm ? 0 : 0.22 - smooth(0.4, 3, s) * 0.1;
-      lookAlong(DROP, 0.42, Z + 0.5, 48.3, 1.35, Z + 0.1, roll);
-      const gone = smooth(6.6, 8.6, s);
-      lamp(guardLight(), 26 * (1 - gone));
-      G.dark = smooth(6.4, 8.9, s);
-      fade(1 - smooth(0.2, 1, s));
-    } else if (t < 28) {
-      // 3. something else is in the room
-      entryObj.position.y = 0;
-      const s = t - 18,
-        k = turn(0.4, 3, s);
-      G.dark = 1;
-      lamp([AXIS, 1, DROP + 16], 0);
-      const a = mix(0, Math.PI, k);
-      lookAlong(DROP, mix(0.42, 0.7, k), Z + 0.5, DROP + Math.cos(a) * 5, mix(1.3, 1.75, k), Z + 0.4 + Math.sin(a) * 3);
-      const close = smooth(4.6, 8, s) * 2.8;
-      showBeast(spot(0, Z - 0.1).x, 36.6 + close + 16, 0, 0, 'listen', t);
-      openEyes(smooth(3.1, 3.9, s) * (1 - smooth(8.3, 8.6, s)));
-      fade(smooth(8.6, 9.2, s));
-    } else {
-      // 4. a match, and your own torch. This ends exactly where the game begins
-      const s = t - 28,
-        up = smooth(1.2, 4.6, s);
-      G.dark = 1 - smooth(1.5, 4.5, s);
-      openEyes(1);
-      G.hand = s > 0.5;
-      look(AXIS, mix(0.55, 1.62, up), START, AXIS, mix(0.9, 1.62, up), START - 4);
-      lamp([AXIS + 0.2, mix(0.7, 1.74, up), START - 0.15], s > 0.5 ? 27 * smooth(0.5, 1.6, s) : 0);
-      fade(1 - smooth(0.4, 1.4, s));
-    }
-  },
-};
 
 /* ---------- It got you ---------- */
 const LAST = [
@@ -203,13 +65,12 @@ export function backInside() {
   outside.visible = false;
   scene.fog.color.set(0x030304);
   scene.fog.density = 0.075;
-  entryObj.position.y = 0; // also when the story is skipped while the gate is still up
   cam.far = 60;
   G.dark = 0;
   G.hand = false;
   resize();
   openEyes(1);
-  guard.visible = boots.visible = false;
+  clearIntro();
   fade(0);
   morning(false);
 }
@@ -262,7 +123,7 @@ const together = {
   length: 31,
   lines: [
     [1.6, 2.6, 'Cold air. Grass. Morning.'],
-    [4.6, 3.6, 'You leave the gate open. You read what the others wrote, and you know what it was.'],
+    [4.6, 3.6, 'You leave the gate open. You read what the others wrote, and you remember who it was.'],
     [11.2, 3.6, 'A bell. It used to ring that bell.'],
     [17.4, 3.6, 'It stops in front of you, and listens to you breathe.'],
     [22, 4, 'Then it turns towards the sound.'],
@@ -322,8 +183,11 @@ export function filmTick(dt) {
   while (film.queue.length && film.queue[0][0] <= time) film.queue.shift()[1]();
   const line = film.lines.find(([at, long]) => time >= at && time < at + long);
   const say = $('story');
-  if (line && say.textContent !== line[2]) say.textContent = line[2];
-  say.classList.toggle('on', !!line && time < line[0] + line[1] - 0.4);
+  if (line && say.textContent !== line[2]) {
+    say.textContent = line[2];
+    say.classList.toggle('big', !!line[3]);
+  }
+  say.classList.toggle('on', !!line && time < line[0] + line[1] - 0.6);
   film.view(time, dt);
   G.shake *= Math.exp(-dt * 5);
   if (time >= film.length) endFilm();

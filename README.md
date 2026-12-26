@@ -1,6 +1,6 @@
 # Low Poly Dungeon
 
-A short first-person horror game for the browser. You are a locksmith, locked in behind your own locks, with something blind that hunts by sound, and something small that bites. There are two endings.
+A short first-person horror game for the browser. You built the locks of a prison under the kingdom, and you knew what was behind them. Now they are open. Something blind hunts by sound, and something small bites and calls it. Old handwritten pages tell what happened, and what you did. There are two endings.
 
 ## Play it on your computer
 The game needs a small local web server, because browsers block code files opened by double-click.
@@ -16,8 +16,11 @@ There is nothing to build or install.
 | `js/config.js` | All the numbers that change how the game feels. Start here |
 | `js/main.js` | The home screen, menus, and the loop that runs every frame |
 | `js/loading.js` | The loading screen: the bar and the tips |
-| `js/cinema.js` | The scenes you watch: the intro, dying, and both endings |
-| `js/guard.js`, `js/outside.js` | The guard in the intro, and the hillside at the end |
+| `js/cinema.js` | The scenes you watch: dying, both endings, and the player that runs them |
+| `js/intro.js`, `js/outside.js` | The film before the first game, and the hillside at the end |
+| `js/filmkit.js` | Camera, fades and light for all the scenes |
+| `js/install.js`, `sw.js`, `manifest.json` | Installing it on a phone, and playing without internet |
+| `js/lib/`, `fonts/` | three.js and the typefaces, kept with the game |
 | `js/state.js` | Shared data: the player, the monster, the game |
 | `js/map.js` | The dungeon as a grid of squares, and finding a way through it |
 | `js/world.js` | Renderer, lights, the torch in your hand, low-poly building tools |
@@ -41,7 +44,7 @@ There is nothing to build or install.
 - **Hearing.** Each noise has a distance. The game measures the walking distance from the noise to the monster along the corridors, so walls matter. If it is within reach, the monster goes to look.
 - **The monster's brain** is a state machine: roam, check a noise, listen, approach a cabinet, sniff, chase.
 - **Finding a way.** A breadth-first search gives every square its distance to the target. The monster walks to lower numbers and cuts corners where it can walk in a straight line.
-- **The microphone** is off until the player turns it on. The game only measures how loud it is, inside the browser. Nothing is recorded, stored or sent. Browsers only allow it on `https` pages and on `localhost`.
+- **The microphone** is off until the player turns it on. It learns how loud your room and your voice are while you talk. The game only measures how loud it is, inside the browser. Nothing is recorded, stored or sent. Browsers only allow it on `https` pages and on `localhost`.
 - **Speed.** Scenery is joined into a few large meshes, and six shared lights move to the lamps nearest the player.
 
 See [CREDITS.md](CREDITS.md) for sounds, licences and how AI was used.

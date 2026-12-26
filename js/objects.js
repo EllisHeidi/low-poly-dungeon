@@ -160,45 +160,71 @@ solid[I(18, 2)] = solid[I(15, 32)] = 1;
 export const gate = { type: 'gate', x: mid(18), z: mid(2) + 0.8 },
   entry = { type: 'entry', x: mid(15), z: mid(32) - 0.8 };
 
-/* Notes scratched by earlier prisoners: [square, which way it faces, text] */
+/* Handwritten pages: [square, which way it faces, text, heading]. A part between ~ is scratched out.
+   Together they tell what the two creatures are to each other, and what you did. */
 const NOTES = [
   [
     [13, 27],
     'S',
-    'They took my tools but missed one pick. Every lock down here is my own work. I know how they sound when they give.',
+    'Six and twenty locks, all my own work. I know how each one sounds when it gives. If I ever forget the rest, I hope I remember that.',
+    'Written in your own hand',
   ],
   [
     [12, 15],
     'E',
-    'Night nine. The guards will not come down any more. The warden sends the Listener instead. It rang the chapel bell once, before he kept it in the dark so long that it went blind.',
+    'The guards will not go down any more, so the warden sends the Listener. It rang the chapel bell once, before he kept it in the dark so long that it went blind.',
+    'Keeper’s journal, night nine',
   ],
   [
     [20, 22],
     'S',
-    'We thought a blind thing would be easy to hide from. It feels a flame on its skin. Put your light out when it is near. And if you sweat, it knows.',
+    'A blind thing should be easy to hide from. It feels a flame on its skin. Put your light out when it is near. And if you sweat, it knows.',
+    'Scratched under a bunk',
   ],
   [
     [8, 17],
     'W',
     'Throw something. Anything. It goes to the loudest place first. Tomas lived two more days that way. Stay out of the water. It carries every step.',
+    'A wet page',
   ],
   [
     [10, 6],
     'S',
-    'There are two of them. The small one lives here, with the dead. It cannot smell and it cannot feel a flame. So do not run. Do not even walk. Creep.',
+    'They told us the clicking came from the pipes. We knew it didn’t. Last night, one of the guards ran through the Catacombs. We heard him screaming. Then something much larger answered. ~It was not hunting him. It was called.~',
+    'Old prison record 17',
+  ],
+  [
+    [11, 10],
+    'N',
+    'The small one was here before the prison, asleep with the dead. It cannot smell and it cannot feel a flame. So do not run. Do not even walk. Creep. We woke it with our digging, and then we locked it in.',
+    'Old prison record 4',
+  ],
+  [
+    [26, 25],
+    'W',
+    'It never hunted the same way twice. Some nights it stands by the cabinets and waits. Some nights it only follows. Once it searched every room. Once it walked away, and we laughed, and it came back.',
+    'Keeper’s journal, night thirty',
   ],
   [
     [24, 7],
     'S',
-    'Harrow did not find it down here. He made it. He asked for something that would hear every whisper in his prison, and this is where the bell ringer was given to it.',
+    'Harrow did not find it down here. He made it. He wanted something that would hear every whisper in his prison and guard the small one for ever. This is where the bell ringer was given to it.',
+    'Behind the altar',
   ],
   [
     [21, 3],
     'S',
-    'It smells the cabinets now. When it stops outside, hold your breath. And the gate screams when it opens, so be ready.',
+    'It smells the cabinets now. When it stops outside, hold your breath. And the gate screams when it opens, so be ready. ~Do not trust the locksmith.~',
+    'The last guard',
+  ],
+  [
+    [3, 1],
+    'S',
+    'He held on to the bars and said my name. He begged me not to turn the key. The warden was watching, so I turned it. He was my friend, and he rang this bell. It has had years to learn the sound of my locks. ~I am sorry.~',
+    'Written in your own hand',
   ],
 ];
-export const notes = NOTES.map(([[x, z], f, text], i) => {
+export const notes = NOTES.map(([[x, z], f, text, head], i) => {
   const a = FACE[f],
     o = new THREE.Group(),
     b = new Builder();
@@ -211,7 +237,7 @@ export const notes = NOTES.map(([[x, z], f, text], i) => {
     m.material = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a2c18 });
   });
   scene.add(o);
-  return { type: 'note', o, x: o.position.x, z: o.position.z, text, i, read: false };
+  return { type: 'note', o, x: o.position.x, z: o.position.z, text, head, i, read: false };
 });
 
 const STEP = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] };

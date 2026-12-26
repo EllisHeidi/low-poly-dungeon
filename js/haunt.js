@@ -44,6 +44,7 @@ function ahead(near, far, angle = 0.5) {
 /* ---------- Marks on the walls that appear while you are away ---------- */
 const WORDS = [
   'LOCKSMITH',
+  'YOU TURNED THE KEY',
   'IT KNOWS YOUR NAME',
   'STILL HERE?',
   'HE IS LISTENING',
@@ -272,7 +273,7 @@ export function drawHaunt(t, playing) {
     beast.position.set(g.x, 0, g.z);
     beast.rotation.y = Math.atan2(P.x - g.x, P.z - g.z);
     poseBeast(0, g.fright ? 'chase' : 'idle', t, 0);
-    openEyes(g.fright ? 1 : clamp(g.looked * 2 - 1.4, 0, 1));
+    openEyes(g.fright ? 1 : clamp(g.looked * 2 - 1.4, 0, 1), g.fright ? 1 : 0);
   } else if (s) {
     const k = s.t / 1.7,
       f = 1.7,

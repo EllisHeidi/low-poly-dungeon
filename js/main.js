@@ -11,6 +11,7 @@ import { resetPlayer, playerTick } from './player.js';
 import { resetMonster, monsterTick, wake } from './monster.js';
 import { doorsTick } from './doors.js';
 import { resetCrawler, crawlerTick } from './crawler.js';
+import { setUpInstall, keepForOffline } from './install.js';
 import { setUpMic, micTick, micPlay, micReply } from './mic.js';
 import { nearest, lockTick, chestTick, gateTick, stonesTick, torchTick } from './actions.js';
 import { resetScares, scaresTick } from './scares.js';
@@ -79,7 +80,7 @@ function menu(title, lead, button) {
 }
 const home = () => menu('Low Poly Dungeon', '', 'Play');
 function openPage(id) {
-  for (const p of ['choices', 'settingspage', 'howtopage']) $(p).hidden = p !== id;
+  for (const p of ['choices', 'settingspage', 'howtopage', 'installpage']) $(p).hidden = p !== id;
   $('menu').classList.toggle('page', id !== 'choices');
   $('panel').scrollTop = 0;
 }
@@ -163,6 +164,7 @@ remember('caps', 'false');
 remember('volume', '80', (v) => setVolume(v / 100));
 remember('brightness', '100', (v) => (renderer.toneMappingExposure = (EXPOSURE * v) / 100));
 remember('micsense', '100');
+remember('phones', 'true');
 remember('speed', '100', (v) => (settings.speed = v / 100));
 
 $('go').onclick = () => {
@@ -178,15 +180,28 @@ $('go').onclick = () => {
     play();
   });
 };
+$('again').onclick = () => {
+  startSound($('volume').value / 100);
+  toldStory = true;
+  newGame();
+  roll('intro', () => {
+    backInside();
+    hush();
+    newGame();
+    G.mode = 'title';
+    home();
+  });
+};
 $('skip').onclick = skipFilm;
 addEventListener('keydown', (e) => {
-  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && e.target.id !== 'skip') skipFilm(e);
+  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && e.target.id !== 'skip' && G.mode === 'film') skipFilm(e);
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 listenForInput(pause);
 setUpMic();
+setUpInstall(() => openPage('installpage'));
 
 /* One small step of time */
 let now = 0;
@@ -265,7 +280,10 @@ const { progress, whenFull } = window.loading;
 viewTick(0.01, 0);
 renderer.render(scene, cam); // drawing once now avoids a stutter when you press Play
 progress(0.4); // the code and the dungeon itself are ready by now
-soundsArrived((k) => progress(0.4 + k * 0.6)).then(() => progress(1));
+soundsArrived((k) => progress(0.4 + k * 0.6)).then(() => {
+  progress(1);
+  keepForOffline();
+});
 whenFull(() => {
   $('load').classList.add('done');
   setTimeout(() => ($('load').hidden = true), 1000);

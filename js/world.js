@@ -237,7 +237,8 @@ export function makeFlame(size) {
       m = new THREE.Mesh(g, glowMat(c));
     m.renderOrder = 5 + k;
     m.material.polygonOffset = true;
-    m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = -k * 40;
+    m.material.polygonOffsetFactor = -k * 2;
+    m.material.polygonOffsetUnits = -k * 40;
     f.add(m);
   });
   f.scale.setScalar(size);

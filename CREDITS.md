@@ -144,10 +144,11 @@ Short clicks, chimes, whispers, the humming, the draught and the chapel bell are
 | File | Source |
 | --- | --- |
 | images/loading.webp, images/home.webp | Pictures supplied by Heidi. The words and buttons drawn on them were removed, because the game draws its own. Write down here which tool made them before selling the game |
+| images/icon-*.png | Drawn for this game with code, by Claude (AI) |
 
 ## Code and models
-- three.js 0.180 (MIT licence) draws the 3D graphics.
-- Fonts: Grenze, Grenze Gotisch and Alegreya Sans (SIL Open Font License), from Google Fonts.
+- three.js 0.180.0 (MIT licence, `js/lib/three-LICENSE.txt`) draws the 3D graphics. It is kept in `js/lib/`.
+- Fonts: Grenze, Grenze Gotisch and Alegreya Sans (SIL Open Font License 1.1, `fonts/LICENSE-*.txt`), from the Fontsource npm packages 6.0.0. They are kept in `fonts/`.
 - All 3D models are made by code. No downloaded models.
 
 ## Use of AI

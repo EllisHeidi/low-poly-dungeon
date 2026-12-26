@@ -14,7 +14,7 @@ export const TUNE = {
   noiseDoor: [3, 9], // opening a door while sneaking, and while standing
   noiseBar: 12,
   noiseFall: 11, // a stone that drops from the ceiling by itself
-  noiseVoice: [3, 12, 30], // your real voice: whispering, talking, shouting
+  noiseVoice: [4, 14, 32], // your real voice: whispering, talking, shouting
   crawlerSpeed: 4,
   crawlerEars: 1, // 2 = hears twice as far
   crawlerRest: 14, // after a bite it leaves you alone for a while
@@ -37,14 +37,14 @@ export const TUNE = {
   huntedRoam: 1.9,
   huntedCheck: 3.1, // after you take the key it moves faster and stays closer
   huntedLight: 0.5, // how much of the corridor light comes back
-  // It has one of these minds each game, and the game never tells you which. Chances are 0 to 1.
+  // It has one of these four minds each game, and the game never tells you which. One page in the prison cells hints at them. Chances are 0 to 1.
   // stalk: follow you unseen instead of attacking. search: go through the room and its cabinets.
   // fake: pretend to leave. lurk: wait without a sound near your hiding place.
   minds: {
-    patient: { stalk: 0.25, search: 0.5, fake: 0.3, lurk: 0.65, roam: 1.4, lurkFor: [12, 22] },
-    stalker: { stalk: 0.9, search: 0.4, fake: 0.3, lurk: 0.4, roam: 1.5, lurkFor: [6, 12] },
-    hunter: { stalk: 0, search: 1, fake: 0.15, lurk: 0.15, roam: 1.9, lurkFor: [4, 7] },
-    liar: { stalk: 0.35, search: 0.6, fake: 0.85, lurk: 0.4, roam: 1.5, lurkFor: [7, 13] },
+    watcher: { stalk: 0.25, search: 0.5, fake: 0.3, lurk: 0.65, roam: 1.4, lurkFor: [12, 22] },
+    shadow: { stalk: 0.9, search: 0.4, fake: 0.3, lurk: 0.4, roam: 1.5, lurkFor: [6, 12] },
+    searcher: { stalk: 0, search: 1, fake: 0.15, lurk: 0.15, roam: 1.9, lurkFor: [4, 7] },
+    deceiver: { stalk: 0.35, search: 0.6, fake: 0.85, lurk: 0.4, roam: 1.5, lurkFor: [7, 13] },
   },
   stalkFor: [16, 38],
   // sweat, in seconds from dry to soaked and back

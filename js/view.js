@@ -39,6 +39,7 @@ export function dieTick(dt) {
   P.pitch +=
     (Math.atan2(face.y - 0.08 - P.y, Math.max(0.3, Math.hypot(face.x - P.x, face.z - P.z))) - P.pitch) * Math.min(1, dt * 12);
 }
+let rage = 0;
 export function viewTick(dt, t) {
   const film = G.mode === 'film',
     near = film || M.state === 'asleep' ? 0 : clamp(1 - dist(M, P) / 8, 0, 1); // the flame shivers when it is close
@@ -94,7 +95,10 @@ export function viewTick(dt, t) {
     hand.position.set(cam.aspect < 1 ? 0.13 : 0.27, -0.13, -0.42);
     return; // cinema.js moves the camera
   }
-  openEyes(1);
+  // black eyes with a white dot, until it has found you
+  const found = G.mode === 'dying' || (M.state === 'chase' && M.stun <= 0);
+  rage += ((found ? 1 : 0) - rage) * Math.min(1, dt * (found ? 14 : 1.5));
+  openEyes(1, rage);
   const bob = calm ? 0 : Math.sin(P.bob * Math.PI * 2) * 0.018 * (P.moving / 2.5),
     s = G.shake;
   G.shake *= Math.exp(-dt * 5);

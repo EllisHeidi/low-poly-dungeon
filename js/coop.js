@@ -55,23 +55,33 @@ const loadLibrary = () =>
     document.head.append(s);
   }));
 // These only tell each browser its own address on the internet. The two games then connect directly.
-// Some networks block that. A relay (a TURN server) would solve it, and could be added to this list
-const HELPERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+// Some networks block that. Then a relay (a TURN server) passes everything on. api/relay.mjs knows which one
+async function helpers() {
+  try {
+    const answer = await fetch('api/relay', { signal: AbortSignal.timeout(5000) }),
+      list = answer.ok ? await answer.json() : [];
+    return Array.isArray(list) ? [...STUN, ...list] : STUN;
+  } catch (e) {
+    return STUN; // without a relay it still works between most networks
+  }
+}
 let attempt = 0, // goes up with every press of a button, so that an old try cannot disturb a new one
   waiting = false; // true while your code is on the screen
 async function open(id) {
   leave();
   const mine = ++attempt;
   say('Connecting...');
+  let servers;
   try {
-    await loadLibrary();
+    [servers] = await Promise.all([helpers(), loadLibrary()]);
   } catch (e) {
     if (mine === attempt) say('Could not load. Check your internet and try again.', true);
     return null;
   }
   if (mine !== attempt) return null;
   // dungeonServer is only used by the tests
-  const p = (peer = new window.Peer(id, { config: { iceServers: HELPERS }, ...window.dungeonServer }));
+  const p = (peer = new window.Peer(id, { config: { iceServers: servers }, ...window.dungeonServer }));
   p.on('call', (c) => {
     if (c.peer !== line?.peer) return c.close();
     c.on('stream', hearFriend);
@@ -119,11 +129,12 @@ function showCode(code) {
   $('codebox').hidden = false;
   $('meet').hidden = $('teamgo').hidden = true;
   $('invite').hidden = framed;
-  say('Send this code to your friend, and keep this page open.');
+  say('Send this code to your friend. Keep this page open, and come back to it when they join.');
 }
 // A page in the background loses its connection to the service, for example when you switch to your messages
 // to send the code. Without this the code would stop working
 function stayInTouch() {
+  if (peer?.open && !peer.disconnected && waiting) peer.socket?.send({ type: 'HEARTBEAT' }); // "I am still here"
   if (!peer || peer.open || !(waiting || F.on)) return;
   if (peer.destroyed) return waiting && !F.on ? host($('code').textContent) : undefined;
   if (peer.disconnected) peer.reconnect();
@@ -137,7 +148,8 @@ async function join() {
   if (!mine) return;
   const started = performance.now();
   let reached = false,
-    next = 0;
+    next = 0,
+    slow = 0;
   $('join').disabled = true;
   $('join').textContent = 'Joining...';
   $('teammsg').scrollIntoView({ block: 'center' });
@@ -148,7 +160,7 @@ async function join() {
   function knock() {
     clearTimeout(next);
     if (peer !== mine || F.on) return;
-    if (performance.now() - started > 50000) return stop();
+    if (performance.now() - started > 75000) return stop();
     if (!mine.open) {
       if (mine.disconnected && !mine.destroyed) mine.reconnect();
       next = setTimeout(knock, 1500);
@@ -156,6 +168,10 @@ async function join() {
     }
     const c = mine.connect(NAME + code, { reliable: true, serialization: 'json' });
     c?.on('open', () => (F.on || peer !== mine ? c.close() : use(c, 'guest')));
+    slow = setTimeout(() => {
+      if (peer === mine && !F.on && !c?.peerConnection?.remoteDescription)
+        say('Your friend does not answer yet. Ask them to open the page with the code.');
+    }, 7000);
     const seen = setInterval(() => {
       if (peer !== mine || F.on || !c) return clearInterval(seen);
       if (!c.peerConnection?.remoteDescription) return;
@@ -165,6 +181,7 @@ async function join() {
     }, 300);
     next = setTimeout(() => {
       clearInterval(seen);
+      clearTimeout(slow);
       if (!F.on) c?.close();
       knock();
     }, 16000);
@@ -176,9 +193,10 @@ async function join() {
   });
   mine.on('error', (e) => {
     if (peer !== mine || F.on) return;
-    if (e.type === 'peer-unavailable' && performance.now() - started < 20000) {
+    if (e.type === 'peer-unavailable' && performance.now() - started < 60000) {
       // maybe your friend's page is only asleep. Knock again
-      say('No game with that code yet. Still looking...');
+      say('No game with that code yet. Still looking... Ask your friend to open the page with the code.');
+      clearTimeout(slow);
       clearTimeout(next);
       next = setTimeout(knock, 3000);
     } else if (e.type !== 'webrtc') stop(e.type);
@@ -491,7 +509,14 @@ export function setUpTeam(callbacks) {
     } else talk();
   };
   mic.changed = talk;
-  setInterval(stayInTouch, 2500);
+  // browsers slow down the clock of a hidden page to one tick a minute, too slow for the service. A worker keeps time
+  let clock = null;
+  try {
+    clock = new Worker('js/clock.js');
+    clock.onmessage = stayInTouch;
+  } catch (e) {}
+  if (clock) clock.onerror = () => setInterval(stayInTouch, 2500);
+  else setInterval(stayInTouch, 2500);
   addEventListener('online', stayInTouch);
   document.addEventListener('visibilitychange', () => document.hidden || stayInTouch());
   setInterval(() => {

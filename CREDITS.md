@@ -205,7 +205,7 @@ Short clicks, chimes, whispers, the humming, the draught and the chapel bell are
 - three.js 0.180.0 (MIT licence, `js/lib/three-LICENSE.txt`) draws the 3D graphics. It is kept in `js/lib/`.
 - PeerJS 1.5.5 (MIT licence) connects two players. It is kept in `js/lib/`. It uses the free public PeerJS service to introduce the two browsers.
 - Fonts: Grenze, Grenze Gotisch and Alegreya Sans (SIL Open Font License 1.1, `fonts/LICENSE-*.txt`), from the Fontsource npm packages 6.0.0. They are kept in `fonts/`.
-- All 3D models are made by code. No downloaded models.
+- 3D models: the ones listed at the top of this file were made by other people. Everything else, such as the walls, cabinets, gates and everything in the low-poly look, is made by code.
 
 ## Use of AI
 The code, the story text and the code-made models were written with Claude (Anthropic), directed and play-tested by Heidi.

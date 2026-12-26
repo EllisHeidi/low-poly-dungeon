@@ -37,6 +37,14 @@ gl_FragColor=vec4(c+(h(u*917.+seed)-.5)*.02,1.);}`,
     else fit();
   });
 }
+/* Gets every material ready before the first picture. The graphics card works on many of them at the same time,
+   instead of one after the other while the page stands still */
+export async function warmUp() {
+  if (composer) renderer.setRenderTarget(composer.readBuffer); // what they are drawn on decides how they are made
+  const ready = renderer.compileAsync(scene, cam).catch(() => {});
+  renderer.setRenderTarget(null);
+  await Promise.race([ready, new Promise((r) => setTimeout(r, 15000))]);
+}
 let count = 0;
 if (REAL) renderer.shadowMap.autoUpdate = false;
 export function draw() {

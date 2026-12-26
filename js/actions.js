@@ -384,7 +384,7 @@ export function chestTick(c, dt) {
   if (c.state !== 'opening') return;
   c.t += dt;
   const k = clamp(c.t / 1.6, 0, 1);
-  c.lid.rotation.x = -1.9 * k * k * (3 - 2 * k);
+  c.lid.rotation.x = -1.5 * k * k * (3 - 2 * k);
   c.shine.visible = k > 0.3 && k < 1;
   c.shine.rotation.y += dt * 3;
   c.shine.position.y = 0.56 + k * 0.2;

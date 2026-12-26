@@ -4,7 +4,7 @@ import { TUNE } from './config.js';
 import { G, P, M, keys } from './state.js';
 import { mid } from './map.js';
 import { renderer, scene, cam, torchLight, lowerQuality } from './world.js';
-import { draw } from './shine.js';
+import { draw, warmUp } from './shine.js';
 import { LOOK, picturesArrived } from './look.js';
 import { gate, chests, notes, newLayout } from './objects.js';
 import { startSound, pauseSound, setVolume, hush, hear, sfx, captionTick, soundsArrived } from './sound.js';
@@ -387,9 +387,16 @@ requestAnimationFrame((t) => {
 /* The loading screen (js/loading.js) fills up as the sounds arrive, then the home screen fades in */
 const { progress, whenFull } = window.loading;
 viewTick(0.01, 0);
-draw(); // drawing once now avoids a stutter when you press Play
+const warm = warmUp();
 progress(0.4); // the code and the dungeon itself are ready by now
-Promise.all([soundsArrived((k) => progress(0.4 + k * 0.55)), picturesArrived().then(draw)]).then(() => {
+Promise.all([
+  soundsArrived((k) => progress(0.4 + k * 0.55)),
+  picturesArrived()
+    .then(() => warm)
+    .then(warmUp)
+    .then(draw),
+]).then(() => {
+  // it was drawn once now, which avoids a stutter when you press Play
   progress(1);
   keepForOffline();
 });

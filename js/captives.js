@@ -76,13 +76,14 @@ if (!POLY) {
           c.mixer = new THREE.AnimationMixer(c.puppet.body);
           c.mixer.clipAction(file.animations[0]).play();
           // its bones move, but it stays in the middle of its cell
-          c.puppet.body.position.set(0, 0, -0.1);
+          c.puppet.body.position.set(0, 0, p.cage ? -0.22 : -0.1);
         }
         // none of them is quite the same
         for (const m of c.puppet.meshes) m.material.color.setHex([0xb8b0a4, 0x9a8f86, 0xc4b6a8, 0x8f8880][i]);
         c.puppet.root.position.set(p.x, p.cage ? FLOOR : 0, p.z);
         c.puppet.root.rotation.y = p.yaw;
-        if (p.cage && p.who === 'stitched') c.puppet.root.scale.setScalar(0.9);
+        // small enough that no head sticks out between the bars
+        if (p.cage) c.puppet.root.scale.setScalar(p.who === 'stitched' ? 0.9 : 0.8);
         c.puppet.root.visible = false;
         scene.add(c.puppet.root);
         captives.push(c);

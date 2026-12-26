@@ -281,7 +281,7 @@ export function newLayout(choose = pickOne, plan) {
       unblock(t.cell, t.box);
       t.box = null;
     }
-  Object.values(CHEST_SPOTS).forEach((spots, i) => stand(chests[i], choice(spots), 0.45, 0.52, 0.36, false));
+  Object.values(CHEST_SPOTS).forEach((spots, i) => stand(chests[i], choice(spots), 0.4, 0.52, 0.36, false));
   HIDE_SPOTS.forEach((spots, i) => stand(cabinets[i], choice(spots), 0.55, 0.52, 0.36, true));
   resetDoors();
   // the first chest is an easy lesson; the key is never close to the entrance, nor beside the gate

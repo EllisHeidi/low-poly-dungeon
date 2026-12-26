@@ -76,21 +76,24 @@ function make() {
         d = Math.sqrt(Math.random()) * far;
       return [0.5 + Math.cos(w) * d, 0.5 + Math.sin(w) * d, small + Math.random() ** 3 * (big - small)];
     });
-  const dots = (list, u, v) => {
-    let most = 0;
-    for (const [x, y, r] of list) {
-      const d = Math.hypot(u - x, v - y) / r;
-      if (d < 1) most = Math.max(most, 1 - d * d);
-    }
-    return most;
+  // each drop only touches the few points under it
+  const dots = (list) => {
+    const field = new Float32Array(SIZE * SIZE);
+    for (const [x, y, r] of list)
+      for (let j = Math.max(0, Math.floor((y - r) * SIZE)); j < Math.min(SIZE, (y + r) * SIZE); j++)
+        for (let i = Math.max(0, Math.floor((x - r) * SIZE)); i < Math.min(SIZE, (x + r) * SIZE); i++) {
+          const d = Math.hypot(i / SIZE - x, j / SIZE - y) / r;
+          if (d < 1) field[j * SIZE + i] = Math.max(field[j * SIZE + i], 1 - d * d);
+        }
+    return (u, v) => field[Math.round(v * SIZE) * SIZE + Math.round(u * SIZE)];
   };
-  const near = drops(70, 0.004, 0.022, 0.47),
-    spray = drops(150, 0.003, 0.02, 0.48);
+  const near = dots(drops(70, 0.004, 0.022, 0.47)),
+    spray = dots(drops(150, 0.003, 0.02, 0.48));
   return {
     pool: paint((u, v) => {
       const d = Math.hypot(u - 0.5, v - 0.5) * 2,
         edge = 0.62 + (a(u * 5, v * 5) - 0.5) * 0.55 + (b(u * 11, v * 11) - 0.5) * 0.12;
-      return Math.max(clamp((edge - d) * 3.2, 0, 1), dots(near, u, v) * 0.7);
+      return Math.max(clamp((edge - d) * 3.2, 0, 1), near(u, v) * 0.7);
     }, 0.06),
     // v runs along the way the body was dragged. The streaks follow it
     smear: paint((u, v) => {
@@ -101,7 +104,7 @@ function make() {
         end = step(0, 0.14, v) * step(1, 0.82, v);
       return clamp((streak * 1.1 - 0.5 - side * 0.6 + (patch - 0.4) * 0.9) * end, 0, 0.7);
     }, 0.2),
-    drops: paint((u, v) => dots(spray, u, v), 0.08),
+    drops: paint(spray, 0.08),
   };
 }
 let layer = 0;

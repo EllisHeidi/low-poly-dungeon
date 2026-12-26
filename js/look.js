@@ -85,6 +85,8 @@ export function layPicture(geo, flat, kind) {
   }
   return out;
 }
+// one number for a place, to a tenth of a millimetre: corners at the same place get the same one
+const spot = ([x, y, z]) => (Math.round(x * 1e4) + 1e5) * 4e10 + (Math.round(y * 1e4) + 1e5) * 2e5 + Math.round(z * 1e4) + 1e5;
 // A block with soft, worn edges and a bumpy surface. open: without its back, which is inside the wall. r = how round, bump = how rough, step = size of its triangles
 export function carved(w, h, d, r, bump, step, open) {
   const n = (L, most) => Math.min(most, Math.max(3, Math.round(L / step))),
@@ -100,7 +102,7 @@ export function carved(w, h, d, r, bump, step, open) {
   const same = [];
   for (let i = 0; i < p.count; i++) {
     const q = [p.getX(i), p.getY(i), p.getZ(i)];
-    same.push(q.map((v) => v.toFixed(4)).join());
+    same.push(spot(q));
     const inner = q.map((v, k) => Math.max(r - half[k], Math.min(half[k] - r, v)));
     let dir = q.map((v, k) => v - inner[k]);
     const L = Math.hypot(...dir) || 1;
@@ -114,15 +116,19 @@ export function carved(w, h, d, r, bump, step, open) {
   if (open) g.setIndex([...g.index.array].slice(0, g.groups[5].start));
   // the six sides share their normals, so the light runs softly over the edges
   g.computeVertexNormals();
-  const sum = {};
+  const sum = new Map();
   for (let i = 0; i < p.count; i++) {
-    const a = (sum[same[i]] ??= new THREE.Vector3());
+    let a = sum.get(same[i]);
+    if (!a) sum.set(same[i], (a = new THREE.Vector3()));
     a.x += nn.getX(i);
     a.y += nn.getY(i);
     a.z += nn.getZ(i);
   }
-  for (const k in sum) sum[k].normalize();
-  for (let i = 0; i < p.count; i++) nn.setXYZ(i, sum[same[i]].x, sum[same[i]].y, sum[same[i]].z);
+  for (const a of sum.values()) a.normalize();
+  for (let i = 0; i < p.count; i++) {
+    const a = sum.get(same[i]);
+    nn.setXYZ(i, a.x, a.y, a.z);
+  }
   g.userData.smooth = true;
   return g;
 }
@@ -150,11 +156,15 @@ export function boulder(ball, bump) {
   // points in the same place share their normal
   g.computeVertexNormals();
   const n = g.attributes.normal,
-    sum = {},
-    key = (i) => p.getX(i).toFixed(4) + p.getY(i).toFixed(4) + p.getZ(i).toFixed(4);
-  for (let i = 0; i < p.count; i++) (sum[key(i)] ??= new THREE.Vector3()).add(new THREE.Vector3().fromBufferAttribute(n, i));
-  for (const k in sum) sum[k].normalize();
-  for (let i = 0; i < p.count; i++) n.setXYZ(i, ...sum[key(i)]);
+    sum = new Map(),
+    keys = [];
+  for (let i = 0; i < p.count; i++) {
+    keys[i] = spot([p.getX(i), p.getY(i), p.getZ(i)]);
+    if (!sum.has(keys[i])) sum.set(keys[i], new THREE.Vector3());
+    sum.get(keys[i]).add(m.fromBufferAttribute(n, i));
+  }
+  for (const a of sum.values()) a.normalize();
+  for (let i = 0; i < p.count; i++) n.setXYZ(i, ...sum.get(keys[i]));
   g.userData.smooth = true;
   return g;
 }

@@ -12,6 +12,8 @@ try {
   window.loading.fail('This browser cannot show 3D graphics');
   throw e;
 }
+// asking the graphics card about mistakes in every material makes the start slower. ?check asks anyway
+renderer.debug.checkShaderErrors = location.search.includes('check');
 export let ratio = Math.min(devicePixelRatio || 1, 1.5);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;

@@ -5,11 +5,14 @@ import { TUNE } from './config.js';
 import { G, P, M, keys } from './state.js';
 import { I, cell, tall } from './map.js';
 import { scene, cam, V } from './world.js';
-import { chests, cabinets, notes, gate, gateBox, gateObj } from './objects.js';
+import { chests, cabinets, notes, gate, gateBox, gateObj, entry } from './objects.js';
+import { doors, openDoor, shutDoor, unlock, barHere } from './doors.js';
 import { sfx, caption } from './sound.js';
 import { toast, showGoal, showNote } from './hud.js';
 import { makeNoise, wake } from './monster.js';
 import { lightsOut } from './scares.js';
+import { behindTheDoor } from './haunt.js';
+import { director } from './dread.js';
 
 export function nearest() {
   if (P.hidden) return { type: 'out' };
@@ -17,7 +20,7 @@ export function nearest() {
     closest = 2.1;
   const fx = -Math.sin(P.yaw),
     fz = -Math.cos(P.yaw);
-  for (const t of [...chests, ...cabinets, ...notes, gate]) {
+  for (const t of [...chests, ...cabinets, ...notes, gate, entry, ...doors]) {
     if ((t.type === 'chest' || t.type === 'gate') && t.state !== 'locked') continue;
     const dx = t.x - P.x,
       dz = t.z - P.z,
@@ -38,7 +41,11 @@ export function use() {
   if (!t) return;
   if (t.type === 'chest') openLock(t);
   else if (t.type === 'hide') hide(t);
-  else if (t.type === 'note') {
+  else if (t.type === 'door') useDoor(t);
+  else if (t.type === 'entry') {
+    sfx.chains(entry);
+    toast('No keyhole on this side. He knows how you work');
+  } else if (t.type === 'note') {
     t.read = true;
     if (notes.every((n) => n.read)) toast('That was the last note. Now you know what it was', 5);
     sfx.paper();
@@ -58,12 +65,39 @@ export function use() {
   }
 }
 
+/* Doors. Sneaking opens them slowly, and almost without a sound */
+function useDoor(d) {
+  const [soft, loud] = TUNE.noiseDoor,
+    p = { x: d.x, y: 1.2, z: d.z };
+  if (d.lock === 'locked') return openLock(d);
+  if (d.lock === 'barred') {
+    if (!barHere(d, P)) {
+      sfx.rattle(p);
+      makeNoise(d.x, d.z, 7);
+      d.jammed = 0.3;
+      return toast('Barred from the other side. There must be a way round');
+    }
+    sfx.unbar(p);
+    caption('A wooden bar falls', d);
+    makeNoise(d.x, d.z, TUNE.noiseBar);
+    unlock(d);
+    return toast('The shortcut is open', 2);
+  }
+  const pace = P.sneak ? 0.9 : 2.8;
+  if (d.open ? !shutDoor(d, pace, P, M) : openDoor(d, P, pace)) return toast('Something is in the way', 1.2);
+  if (d.open && behindTheDoor(d, director.tension)) return makeNoise(d.x, d.z, loud);
+  d.open ? sfx.doorOpen(p, P.sneak) : sfx.doorShut(p, P.sneak);
+  makeNoise(d.x, d.z, P.sneak ? soft : loud);
+}
+
 /* Hiding */
 function hide(t) {
   M.knowsHide = M.state === 'chase' && M.lost < 0.7;
   P.hidden = t;
-  P.wasTorch = P.torch;
+  if (P.torch) sfx.douse(); // the hiss gives you away a little
+  const hiss = P.torch ? 4 : 0;
   P.torch = false;
+  P.torchAct = null;
   P.x = t.x;
   P.z = t.z;
   P.yaw = t.face + Math.PI;
@@ -71,7 +105,7 @@ function hide(t) {
   P.sneak = false;
   $('slats').hidden = false;
   sfx.door();
-  makeNoise(t.x, t.z, 3.5);
+  makeNoise(t.x, t.z, 3.5 + hiss);
   toast(M.knowsHide ? 'It saw you get in!' : 'Hidden. If it comes close, hold your breath', 2.6);
 }
 export function leaveHide(forced) {
@@ -81,20 +115,53 @@ export function leaveHide(forced) {
   P.hidden = null;
   P.holding = false;
   $('slats').hidden = true;
-  if (P.wasTorch && P.fuel > 0 && !G.scare) P.torch = true;
-  if (!forced) sfx.door();
+  if (!forced) {
+    sfx.door();
+    makeNoise(P.x, P.z, 4);
+    if (P.fuel > 0) toast(touchy ? 'Tap Torch to light your torch' : 'F lights your torch', 1.8);
+  }
 }
 
 /* Torch, bandages and stones */
+// Both take a moment, and both can be heard
 export function toggleTorch() {
-  if (P.hidden || G.mode !== 'play') return;
+  if (P.hidden || G.mode !== 'play' || P.torchAct) return;
   if (!P.torch && P.fuel <= 0) return toast('Your torch is empty. Look for oil');
   if (G.scare && !P.torch) {
     sfx.light();
     return toast('It will not light', 1.2);
   }
-  P.torch = !P.torch;
-  P.torch ? sfx.light() : sfx.snuff();
+  P.torchAct = { lighting: !P.torch, t: 0, done: 0 };
+}
+export function torchTick(dt) {
+  const a = P.torchAct;
+  if (!a) return;
+  a.t += dt;
+  const cue = (n, at) => a.done === n && a.t >= at && ++a.done;
+  if (a.lighting) {
+    if (P.moving > 3 || G.scare || P.hidden) {
+      P.torchAct = null;
+      if (!P.hidden) toast('The match went out. Stand still or walk', 1.6);
+      return;
+    }
+    if (cue(0, 0.25) || cue(1, 0.95)) {
+      sfx.light();
+      makeNoise(P.x, P.z, TUNE.noiseTorch[1]);
+    }
+    if (a.t >= TUNE.torchLight) {
+      P.torch = true;
+      sfx.whoomp();
+      P.torchAct = null;
+    }
+  } else {
+    if (cue(0, 0.3)) {
+      sfx.douse();
+      caption('Your torch hisses', null, true);
+      makeNoise(P.x, P.z, TUNE.noiseTorch[0]);
+    }
+    if (a.t >= TUNE.torchOut * 0.6) P.torch = false;
+    if (a.t >= TUNE.torchOut) P.torchAct = null;
+  }
 }
 export function heal() {
   if (G.mode !== 'play') return;
@@ -135,7 +202,10 @@ export function stonesTick(dt) {
       for (const a of ['x', 'z']) {
         const old = p[a];
         p[a] += s.v[a] * dt;
-        if (tall[I(cell(p.x), cell(p.z))] || (!gateBox.off && Math.abs(p.x - gateBox.x) < 0.15 && cell(p.z) === 17)) {
+        if (
+          tall[I(cell(p.x), cell(p.z))] ||
+          (!gateBox.off && Math.abs(p.z - gateBox.z) < 0.15 && cell(p.x) === cell(gateBox.x))
+        ) {
           p[a] = old;
           s.v[a] *= -0.3;
           land(s);
@@ -166,7 +236,7 @@ function land(s) {
     mine = G.noise;
   sfx.stone({ x: p.x, y: p.y, z: p.z });
   caption('Stone clatters', p);
-  makeNoise(p.x, p.z, TUNE.noiseStone);
+  makeNoise(p.x, p.z, s.soft ? TUNE.noiseFall : TUNE.noiseStone);
   G.noise = mine;
 }
 
@@ -229,7 +299,13 @@ export function setPin() {
     L.on = false;
     sfx.pin();
     drawPins();
-    if (c.pins === 3) {
+    if (c.pins === 3 && c.type === 'door') {
+      closeLock();
+      unlock(c);
+      sfx.click();
+      makeNoise(c.x, c.z, 5);
+      toast('The lock is open', 1.8);
+    } else if (c.pins === 3) {
       c.state = 'opening';
       c.padlock.visible = false;
       closeLock();

@@ -51,6 +51,48 @@ canvas#view {
   background: radial-gradient(ellipse at center, rgba(120, 10, 5, 0.15), rgba(150, 15, 8, 0.85));
   opacity: 0;
 }
+/* how long you can still run: only there while it is not full */
+#noise {
+  position: relative;
+}
+#stamina {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+#stamina.on {
+  opacity: 1;
+  transition-duration: 0.1s;
+}
+#stamina > span {
+  position: relative;
+  display: block;
+  margin-top: 5px;
+  width: 168px;
+  height: 11px;
+  background: rgba(255, 255, 255, 0.17);
+}
+#noise #stamina i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #b9cf6a;
+}
+#noise #stamina.tired i {
+  background: #d5402f;
+}
+/* the mark you must reach before you can run again */
+#stamina.tired > span::after {
+  content: '';
+  position: absolute;
+  left: 35%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: #fff;
+}
 #slats {
   background: repeating-linear-gradient(180deg, #0a0706 0 6.5vh, #17100c 6.5vh 7vh, transparent 7vh 11vh);
 }
@@ -134,6 +176,15 @@ dd {
   height: 100%;
   background: var(--fire);
   width: 100%;
+}
+#stats .bar.small {
+  width: 46px;
+}
+#stats .bar.small i {
+  background: #8fb8d4;
+}
+#stats .smelly i {
+  background: #d8c95a !important;
 }
 #noise {
   text-align: right;
@@ -243,6 +294,9 @@ dd {
   color: #1b0d03;
 }
 @media (max-width: 700px) {
+  #touch {
+    bottom: 104px; /* clear of the hearts */
+  }
   #hud {
     left: 12px;
     right: 12px;
@@ -353,32 +407,45 @@ dd {
   pointer-events: none;
 }
 #art {
+  --w: max(100vw, 177.7vh);
   position: absolute;
-  right: 0;
-  top: 0;
-  height: 100%;
-  aspect-ratio: 1152 / 941;
+  width: var(--w);
+  aspect-ratio: 1672 / 941;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   background: url(../images/loading.webp) center / cover;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 22%);
-  mask: linear-gradient(90deg, transparent, #000 22%);
 }
-/* a flicker over each of the two torches in the picture */
+/* a flicker over the fire in the lantern, and moonlight that comes and goes behind the bars */
 #art i {
   position: absolute;
-  width: 62%;
+  width: 52%;
   aspect-ratio: 1;
-  left: 33.5%;
-  top: 29%;
+  left: 14.6%;
+  top: 57%;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle, rgba(255, 150, 50, 0.34), rgba(255, 120, 30, 0.1) 40%, transparent 68%);
   mix-blend-mode: screen;
   animation: flicker 1.7s infinite;
 }
 #art i + i {
-  width: 40%;
-  left: 79%;
-  top: 39%;
-  animation: flicker 1.3s -0.6s infinite;
+  width: 26%;
+  left: 82%;
+  top: 27%;
+  mix-blend-mode: multiply;
+  background: radial-gradient(circle, rgba(3, 6, 14, 0.9), rgba(3, 6, 14, 0.6) 45%, transparent 70%);
+  animation: cloud 7s infinite;
+}
+@keyframes cloud {
+  0%,
+  55%,
+  100% {
+    opacity: 0;
+  }
+  70%,
+  78% {
+    opacity: 0.8;
+  }
 }
 @keyframes flicker {
   0%,
@@ -402,12 +469,14 @@ dd {
   }
 }
 #loadtext {
+  --k: min(1vw, 1.777vh); /* one hundredth of the picture */
   position: absolute;
-  inset: 0 auto 0 0;
-  width: min(48vw, 84vh);
-  padding: 10vh 0 11vh 4.3vw;
+  inset: 0;
+  padding: calc(50vh - var(--k) * 24.4) 0 0 1.2vw;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 #loadtext p {
   margin: 0;
@@ -426,103 +495,87 @@ dd {
 }
 #load .crest,
 #load .rule {
-  margin-left: 1.6vw;
+  width: calc(var(--k) * 20.5);
+  margin: 0;
+}
+#load .rule {
+  margin-top: calc(var(--k) * 1.4);
 }
 #load .name {
-  margin-left: 1.3vw;
-  width: min(25vw, 45vh);
+  width: calc(var(--k) * 28);
+  margin-top: calc(var(--k) * 0.8);
   font:
-    700 min(6.7vw, 12vh)/0.95 'Grenze',
+    700 calc(var(--k) * 6.3) / 0.86 'Grenze',
     Georgia,
     serif;
 }
-#tipbox {
-  position: relative;
-  margin: auto 0;
-  padding-left: 2.2em;
-  max-width: 25em;
-  min-height: 5.4em;
-  font-size: clamp(16px, 2.9vh, 24px);
-  color: #d9c2a4;
-}
-#tipbox b {
-  color: var(--fire);
-  font-size: 1.15em;
-}
-#tipbox::before {
-  content: '';
-  position: absolute;
-  left: 0.35em;
-  top: 0.45em;
-  width: 0.75em;
-  height: 0.75em;
-  border: 3px solid var(--fire);
-  transform: rotate(45deg);
-}
 #loadmsg {
-  font-size: clamp(20px, 4vh, 34px);
-  font-weight: 700;
-}
-#loadrow {
-  display: flex;
-  align-items: center;
-  gap: 1.6vw;
-  margin-top: 1.6vh;
-  font-size: clamp(18px, 3.6vh, 30px);
+  margin-top: calc(var(--k) * 4) !important;
+  font-size: max(22px, calc(var(--k) * 2.5));
   font-weight: 700;
 }
 #loadtrack {
-  flex: 1;
-  height: clamp(16px, 3vh, 26px);
-  padding: 2px;
-  border: 3px solid #cbb08c;
-  border-radius: 99px;
-  background: rgba(5, 5, 10, 0.7);
+  position: relative;
+  width: calc(var(--k) * 41);
+  margin-top: calc(var(--k) * 0.6);
+}
+#loadtrack svg {
+  display: block;
+  width: 100%;
+}
+#loadtrack span {
+  position: absolute;
+  inset: 26% 4.4% 26% 4.4%;
 }
 #loadbar {
   display: block;
   height: 100%;
   width: 0;
-  min-width: 10px;
+  min-width: 4%;
   border-radius: 99px;
-  background: var(--fire);
+  background: linear-gradient(#ffb04a, #ff8f1f 60%, #e87a12);
+  box-shadow: 0 0 14px rgba(255, 140, 30, 0.45);
 }
 #percent {
-  min-width: 2.6em;
+  margin-top: 0.3em;
+  font-size: max(17px, calc(var(--k) * 1.8));
+  font-weight: 700;
   font-variant-numeric: lining-nums tabular-nums;
 }
+#tipbox {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 3em 24px max(14px, 2.4vh);
+  font-size: clamp(16px, 2.5vh, 21px);
+  color: #e6d2b6;
+  background: linear-gradient(0deg, rgba(2, 2, 6, 0.92) 30%, transparent);
+}
+#tipbox b {
+  color: var(--fire);
+}
 @media (max-aspect-ratio: 1) {
+  /* a phone shows the window with the hand, and the words below it */
   #art {
-    height: auto;
-    width: 128%;
-    right: -14%;
+    --w: 128vh;
+    left: auto;
+    right: calc(var(--w) * -0.02);
     top: 0;
-    -webkit-mask: linear-gradient(0deg, transparent, #000 34%);
-    mask: linear-gradient(0deg, transparent, #000 34%);
+    transform: none;
+    -webkit-mask: linear-gradient(0deg, transparent 4%, #000 60%);
+    mask: linear-gradient(0deg, transparent 4%, #000 60%);
   }
   #loadtext {
-    width: auto;
-    right: 0;
-    padding: 0 7vw 7vh;
-    justify-content: flex-end;
-  }
-  #load .crest {
-    display: none;
-  }
-  #load .name,
-  #load .rule {
-    margin-left: 0;
-    width: auto;
-    max-width: 80vw;
-  }
-  #load .name {
-    font-size: clamp(44px, 14vw, 90px);
+    --k: 2vw;
+    padding: 41vh 0 0;
   }
   #tipbox {
-    margin: 4vh 0;
-  }
-  #loadrow {
-    gap: 14px;
+    text-align: left;
+    min-height: 7.5em;
   }
 }
 h1 {
@@ -616,7 +669,8 @@ kbd {
   #hud {
     align-items: end;
   }
-  #nbar {
+  #nbar,
+  #stamina > span {
     width: 96px;
   }
   #stats {
@@ -670,56 +724,23 @@ kbd {
     filter: brightness(1);
   }
 }
-/* flicker over the wall torch and the lantern, then the dark over its face that lifts */
+/* flicker over the wall torch and the lantern */
 #home i {
   position: absolute;
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   mix-blend-mode: screen;
   background: radial-gradient(circle, rgba(255, 150, 50, 0.34), rgba(255, 120, 30, 0.1) 40%, transparent 68%);
-  width: 40%;
-  left: 51.2%;
-  top: 31%;
+  width: 38%;
+  left: 41%;
+  top: 22%;
   animation: flicker 1.7s infinite;
 }
 #home i:nth-child(2) {
-  width: 19%;
-  top: 66%;
-  left: 51.5%;
+  width: 26%;
+  top: 81%;
+  left: 90.5%;
   animation: flicker 2.3s -0.8s infinite;
-}
-#home i:nth-child(3) {
-  width: 1.95%;
-  left: 72.66%;
-  top: 40.4%;
-  mix-blend-mode: normal;
-  background: radial-gradient(circle, #071620 62%, transparent 72%);
-  opacity: 0;
-  animation: blink 9s 9s infinite;
-}
-#menu.first #home i:nth-child(3) {
-  animation:
-    eyes 3.4s both,
-    blink 9s 9s infinite;
-}
-@keyframes eyes {
-  0%,
-  88% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes blink {
-  0%,
-  2.4% {
-    opacity: 1;
-  }
-  3.6%,
-  100% {
-    opacity: 0;
-  }
 }
 #shade {
   position: absolute;
@@ -902,6 +923,46 @@ h2 {
 .back:hover {
   border-color: #ff9d3a;
 }
+#miclevel {
+  position: relative;
+  height: 14px;
+  max-width: 340px;
+  margin: 10px 0;
+  border: 2px solid #5a5350;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #0b0a10;
+}
+#micbar {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #7fa9c9, var(--fire) 55%, #c4372b);
+}
+/* your normal voice */
+#miclevel b {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f1d3a6;
+}
+#micmsg.warn {
+  color: #ffb26b;
+}
+#micmsg a {
+  color: inherit;
+}
+#micmsg {
+  margin: 10px 0 0;
+  min-height: 1.4em;
+}
+.small {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: #b7a48c;
+}
 #bye {
   position: fixed;
   inset: 0;
@@ -923,11 +984,18 @@ h2 {
   }
   #shade,
   .ingame #shade {
-    background: linear-gradient(0deg, rgba(3, 3, 8, 0.9) 0, rgba(3, 3, 8, 0.72) 50%, rgba(3, 3, 8, 0.35));
+    background: linear-gradient(0deg, rgba(3, 3, 8, 0.92) 0, rgba(3, 3, 8, 0.72) 48%, rgba(3, 3, 8, 0.05) 72%);
   }
   #panel {
     width: 100vw;
     padding: 5vh 7vw;
+  }
+  .page #shade {
+    background: rgba(3, 3, 8, 0.86);
+  }
+  /* on a phone the menu sits low, so you can see the hand above it */
+  .first #panel::after {
+    display: none;
   }
   #choices {
     width: 100%;

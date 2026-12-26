@@ -17,7 +17,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050406);
-scene.fog = new THREE.FogExp2(0x050406, 0.045);
+scene.fog = new THREE.FogExp2(0x030304, 0.075);
 export const cam = new THREE.PerspectiveCamera(72, 1, 0.04, 60);
 cam.rotation.order = 'YXZ';
 scene.add(cam);
@@ -138,9 +138,15 @@ export class Builder {
 export const stoneMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c, fog: true });
 export const STONE = [0x7a6656, 0x6a5748, 0x8a725c, 0x5a4a42, 0x745c4c], // walls of the rooms
-  COLD = [0x4f6f93, 0x43607f, 0x5b7da3, 0x3a5573, 0x486a86], // walls of the corridors
+  COLD = [0x3f5874, 0x364d66, 0x486382, 0x2e445c, 0x3a556b], // walls of the corridors
+  LOOKS = {
+    grey: [0x625d5a, 0x54504f, 0x6f6963, 0x4a4746],
+    wet: [0x4c6b5e, 0x3f5b52, 0x587a68, 0x374f49, 0x47614a],
+    bone: [0x5d574d, 0x4d4840, 0x6a6356, 0x433f39],
+    red: [0x7a4a42, 0x683c37, 0x86564a, 0x553230],
+  }, // stones of the special rooms
   FLOOR = [0x63503f, 0x544539, 0x705a46, 0x4b4038],
-  COLDFLOOR = [0x40587a, 0x374d6c, 0x4a658a],
+  COLDFLOOR = [0x334661, 0x2c3e56, 0x3b516e],
   WOOD = 0x54402a,
   IRON = 0x34302f,
   BONE = 0xc9b88c;
@@ -148,7 +154,7 @@ export const STONE = [0x7a6656, 0x6a5748, 0x8a725c, 0x5a4a42, 0x745c4c], // wall
 /* ---------- Lights ---------- */
 export const skyLight = new THREE.HemisphereLight(0x4a5cb0, 0x1f1a38, 0.5);
 scene.add(skyLight);
-export const torchLight = new THREE.PointLight(0xffa65a, 0, 18, 1.35);
+export const torchLight = new THREE.PointLight(0xffa65a, 0, 10, 1.7);
 torchLight.castShadow = true;
 torchLight.shadow.mapSize.set(512, 512);
 torchLight.shadow.bias = -0.004;
@@ -157,8 +163,8 @@ torchLight.shadow.camera.near = 0.12;
 torchLight.shadow.camera.far = 17;
 scene.add(torchLight);
 export const moon = new THREE.SpotLight(0x8db8ee, 70, 12, 0.5, 0.7, 1.4);
-moon.position.set(26, HIGH + 1.6, mid(11));
-moon.target.position.set(26, 0, mid(11));
+moon.position.set(mid(15), HIGH + 1.6, mid(17));
+moon.target.position.set(mid(15), 0, mid(17));
 scene.add(moon, moon.target);
 export const point = (c, i, x, y, z, d) => {
   const l = new THREE.PointLight(c, i, d, 1.6);
@@ -166,7 +172,7 @@ export const point = (c, i, x, y, z, d) => {
   scene.add(l);
   return l;
 };
-export const gateLight = point(0x8dbdf0, 9, mid(24) - 0.2, 1.8, mid(17), 8);
+export const gateLight = point(0x8dbdf0, 9, mid(18), 1.8, mid(2) + 0.2, 8);
 // A few lights are shared: each frame they move to the lamps and corridors nearest to you, which keeps the game fast.
 export const warmLights = [0, 1, 2].map(() => point(0xff9440, 0, 0, 1, 0, 9)),
   coldLights = [0, 1, 2].map(() => point(0x3f9dff, 0, 0, 1, 0, 9));

@@ -2,8 +2,8 @@ import { clamp } from './util.js';
 
 /* ---------- Dungeon map: a grid of 2 metre squares ---------- */
 export const S = 2,
-  W = 27,
-  H = 21,
+  W = 30,
+  H = 35,
   LOW = 3,
   HIGH = 5;
 export const open = new Uint8Array(W * H),
@@ -22,26 +22,59 @@ export const carve = (x0, z0, x1, z1, h = LOW) => {
       ceil[i] = h;
     }
 };
+// The level, from Heidi's map "The Prison Depths". r = first and last square, c = its middle, look = which stones it is built from
 export const ROOMS = {
-  start: { r: [1, 15, 5, 19], c: [3, 17] },
-  hall: { r: [9, 8, 16, 14], c: [12, 11], h: HIGH },
-  crypt: { r: [1, 1, 6, 6], c: [3, 4] },
-  store: { r: [18, 1, 23, 6], c: [21, 4] },
-  gate: { r: [18, 15, 23, 19], c: [21, 17] },
+  start: { r: [13, 27, 17, 31], c: [15, 29], name: 'The Entrance' },
+  store: { r: [7, 22, 11, 26], c: [9, 24], name: 'Storage' },
+  prison: { r: [19, 22, 26, 27], c: [23, 24], look: 'grey', name: 'The Prison Cells' },
+  hall: { r: [12, 15, 18, 20], c: [15, 17], h: HIGH, name: 'The Central Junction' },
+  flood: { r: [1, 14, 8, 20], c: [4, 17], look: 'wet', name: 'The Flooded Tunnels' },
+  crypt: { r: [8, 6, 14, 10], c: [11, 9], look: 'bone', name: 'The Catacombs' },
+  ritual: { r: [21, 7, 26, 13], c: [23, 10], look: 'red', name: 'The Ritual Chamber' },
+  gate: { r: [15, 3, 21, 6], c: [18, 5], name: 'The Lower Gate' },
+  chapel: { r: [1, 1, 4, 4], c: [2, 3], name: 'The Chapel', safe: true },
 };
+export const HUNTED = Object.keys(ROOMS).filter((n) => !ROOMS[n].safe); // where the monster goes
 for (const k in ROOMS) carve(...ROOMS[k].r, ROOMS[k].h);
+// corridors, and the squares behind the two gates
 [
-  [3, 7, 3, 14],
-  [4, 11, 8, 11],
-  [6, 17, 17, 17],
-  [7, 4, 17, 4],
-  [12, 5, 12, 7],
-  [21, 7, 21, 14],
-  [17, 11, 20, 11],
-  [24, 17, 25, 17],
+  [15, 21, 15, 26],
+  [9, 27, 9, 29],
+  [9, 29, 12, 29],
+  [4, 24, 6, 24],
+  [4, 21, 4, 24],
+  [9, 17, 11, 17],
+  [2, 7, 2, 13],
+  [2, 7, 6, 7],
+  [6, 4, 6, 7],
+  [5, 4, 14, 4],
+  [13, 11, 13, 14],
+  [18, 7, 18, 14],
+  [15, 8, 17, 8],
+  [19, 10, 20, 10],
+  [19, 18, 28, 18],
+  [22, 19, 22, 21],
+  [24, 14, 24, 17],
+  [28, 19, 28, 29],
+  [18, 29, 28, 29],
+  [16, 24, 18, 24],
+  [18, 1, 18, 2],
+  [15, 32, 15, 33],
 ].forEach((c) => carve(...c));
+export const roomAt = (x, z) =>
+  Object.keys(ROOMS).find((n) => {
+    const { r } = ROOMS[n];
+    return x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3];
+  });
+// Deep water. It is loud and slow, and it washes you clean
+export const water = new Uint8Array(W * H);
+for (const [x0, z0, x1, z1] of [ROOMS.flood.r, [2, 13, 2, 13], [2, 10, 2, 11]])
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) water[I(x, z)] = 1;
 export const mid = (c) => (c + 0.5) * S,
   cell = (v) => Math.floor(v / S);
+// the chapel, where it will not follow you
+export const safeAt = (x, z) => roomAt(cell(x), cell(z)) === 'chapel';
+export const wading = (x, z) => !!water[I(cell(x), cell(z))];
 export const boxes = []; // things you bump into
 export const DIRS = [
   [1, 0],
@@ -143,5 +176,5 @@ export function freeNear(x, z) {
           best = { x: mid(cx + a), z: mid(cz + b) };
         }
       }
-  return best || { x: mid(12), z: mid(11) };
+  return best || { x: mid(15), z: mid(17) };
 }

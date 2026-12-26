@@ -9,20 +9,35 @@ import { startSound, pauseSound, setVolume, hush, hear, sfx, captionTick, sounds
 import { drawHud, hudTick, toast, hideToast, showGoal, showNote } from './hud.js';
 import { resetPlayer, playerTick } from './player.js';
 import { resetMonster, monsterTick, wake } from './monster.js';
-import { nearest, lockTick, chestTick, gateTick, stonesTick } from './actions.js';
+import { doorsTick } from './doors.js';
+import { resetCrawler, crawlerTick } from './crawler.js';
+import { setUpMic, micTick, micPlay, micReply } from './mic.js';
+import { nearest, lockTick, chestTick, gateTick, stonesTick, torchTick } from './actions.js';
 import { resetScares, scaresTick } from './scares.js';
 import { viewTick, dieTick } from './view.js';
 import { listenForInput, captureMouse, letGo, showTouchState, settings, looksByDragging, DRAG_HINT } from './input.js';
 import { roll, filmTick, endFilm, backInside } from './cinema.js';
 
+const EXPOSURE = renderer.toneMappingExposure;
 /* A new game */
 function newGame() {
   newLayout();
   resetPlayer();
   resetMonster();
   resetScares();
+  resetCrawler();
   G.stones.forEach((s) => scene.remove(s.m));
-  Object.assign(G, { stones: [], lock: null, time: 0, hurt: 0, noise: 0, shake: 0, wakeIn: TUNE.quietSeconds });
+  Object.assign(G, {
+    stones: [],
+    lock: null,
+    time: 0,
+    hurt: 0,
+    noise: 0,
+    voiced: false,
+    reply: 0,
+    shake: 0,
+    wakeIn: TUNE.quietSeconds,
+  });
   $('fade').style.opacity = 0;
   $('slats').hidden = $('lock').hidden = true;
   showNote(null);
@@ -70,7 +85,7 @@ function openPage(id) {
 }
 $('settings').onclick = () => openPage('settingspage');
 $('howto').onclick = () => openPage('howtopage');
-document.querySelectorAll('#panel .back').forEach((b) => (b.onclick = () => openPage('choices')));
+document.querySelectorAll('#panel section > .back').forEach((b) => (b.onclick = () => openPage('choices')));
 $('quit').onclick = () => {
   if (G.mode === 'pause') {
     hush();
@@ -114,7 +129,7 @@ function finish(won) {
       secret
         ? `You found the secret ending, in ${clock(G.time)}.${best} On still mornings the chapel bell rings, and nobody is ever seen ringing it.`
         : won
-          ? `You escaped in ${clock(G.time)}.${best} ${did} They say it ends differently for someone who reads all five.`
+          ? `You escaped in ${clock(G.time)}.${best} ${did} They say it ends differently for someone who reads every note.`
           : `You lasted ${clock(G.time)}. ${did} ${hadKey ? 'You had the key.' : 'The chests move every time.'}`,
       'Play again',
     );
@@ -146,6 +161,8 @@ const remember = (id, fallback, apply) => {
 };
 remember('caps', 'false');
 remember('volume', '80', (v) => setVolume(v / 100));
+remember('brightness', '100', (v) => (renderer.toneMappingExposure = (EXPOSURE * v) / 100));
+remember('micsense', '100');
 remember('speed', '100', (v) => (settings.speed = v / 100));
 
 $('go').onclick = () => {
@@ -169,6 +186,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 listenForInput(pause);
+setUpMic();
 
 /* One small step of time */
 let now = 0;
@@ -177,19 +195,24 @@ function step(dt) {
   if (G.mode === 'play') {
     G.time += dt;
     playerTick(dt);
+    torchTick(dt);
     if (G.lock) lockTick(dt);
     chests.forEach((c) => chestTick(c, dt));
     gateTick(dt);
+    doorsTick(dt, now);
     stonesTick(dt);
-    if (M.state === 'asleep' && ((G.wakeIn -= dt) <= 0 || P.z < mid(14) || P.x > mid(7))) wake();
+    if (M.state === 'asleep' && ((G.wakeIn -= dt) <= 0 || P.z < mid(26) || P.x < mid(12) || P.x > mid(18))) wake();
     monsterTick(dt);
+    if (G.mode === 'play') crawlerTick(dt, now);
+    micPlay(dt);
+    micReply();
     scaresTick(dt);
     hear();
     if (G.mode === 'play') {
       hudTick(dt, G.lock || G.note ? null : nearest());
       captionTick(dt);
       showTouchState();
-      if (gate.state === 'open' && P.x > mid(25) - 0.95) {
+      if (gate.state === 'open' && P.z < mid(1) + 0.95) {
         finish(true);
       }
     } else {
@@ -218,6 +241,7 @@ function frame(t) {
   requestAnimationFrame(frame);
   const real = (t - last) / 1000;
   last = t;
+  if (!document.hidden) micTick(Math.min(real, 0.1));
   if (G.mode === 'pause' || G.mode === 'title' || document.hidden) return;
   step(Math.min(real, 0.05));
   renderer.render(scene, cam);

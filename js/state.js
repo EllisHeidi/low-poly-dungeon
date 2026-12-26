@@ -9,10 +9,13 @@ export const G = {
   hurt: 0,
   dieTime: 0,
   gutter: 0,
+  silence: 0, // seconds without any background sound
   candlesOut: 0,
   note: null,
   wakeIn: 0,
   dark: 0, // 1 = every light except the torch is out
+  voiced: false, // the microphone was heard in this game
+  reply: 0,
   hunted: false, // true once you take the key
   scare: null, // the moment after you take the key
   glow: 0,

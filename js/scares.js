@@ -1,74 +1,26 @@
-// Background sounds, your heartbeat, and small surprises at random moments. None of these can hurt you.
-import { rnd, pickOne, clamp, dist, angDiff, calm, touchy } from './util.js';
+// The one big scare of the game: what happens when you take the key.
+import { clamp, dist, angDiff, calm, touchy } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, M } from './state.js';
-import { ROOMS, mid, freeNear, clearLine, solid, tall, I, W, H } from './map.js';
+import { mid, freeNear, clearLine, solid, tall, I, W, H } from './map.js';
 import { sfx, caption } from './sound.js';
+import { resetDread, dreadTick, clearLater } from './dread.js';
 import { toast, hideToast } from './hud.js';
+import { resetHaunt, hauntTick, haunt } from './haunt.js';
 import { hunt } from './monster.js';
 import { beast, poseBeast, openEyes } from './beast.js';
 
-let drip = 1,
-  heart = 0,
-  next = 30,
-  last = null;
 export function resetScares() {
-  next = rnd(...TUNE.scareEvery);
-  last = null;
-  G.gutter = G.candlesOut = 0;
+  G.gutter = G.candlesOut = G.silence = 0;
+  clearLater();
+  resetDread();
+  resetHaunt();
 }
-const farRoom = () => {
-  const far = Object.values(ROOMS)
-    .map((r) => ({ x: mid(r.c[0]), y: 1.5, z: mid(r.c[1]) }))
-    .filter((p) => dist(p, P) > 12);
-  return pickOne(far);
-};
-const behind = (d) => {
-  const p = freeNear(P.x + Math.sin(P.yaw) * d, P.z + Math.cos(P.yaw) * d);
-  return { x: p.x, y: 0.2, z: p.z };
-};
-export const SCARES = {
-  door() {
-    const p = farRoom();
-    sfx.slam(p);
-    caption('A door slams', p, true);
-  },
-  torch() {
-    if (P.torch) {
-      G.gutter = 1.6;
-      sfx.snuff();
-    } else sfx.chains(behind(3));
-  },
-  steps() {
-    [0, 480, 960].forEach((t, k) =>
-      setTimeout(() => {
-        if (G.mode === 'play') {
-          const p = behind(5 - k);
-          sfx.stone(p);
-          if (!k) caption('Something moves', p, true);
-        }
-      }, t),
-    );
-  },
-  candles() {
-    G.candlesOut = Math.max(G.candlesOut, 9);
-    sfx.snuff();
-    caption('The candles go out', null, true);
-  },
-  scream() {
-    const p = farRoom();
-    sfx.scream(p);
-    caption('A scream, far away', p, true);
-  },
-  chains() {
-    const p = behind(4);
-    p.y = 2.5;
-    sfx.chains(p);
-    caption('Chains rattle', p, true);
-  },
-};
 /* The big one: you take the key, every light dies, and something opens its eyes behind you. */
-export const lightsOut = () => (G.scare = { t: 0, stage: 0, seen: 0 });
+export function lightsOut() {
+  haunt.ghost = haunt.shadow = null;
+  G.scare = { t: 0, stage: 0, seen: 0 };
+}
 function placeBehind() {
   // a clear spot 3 to 6 metres away, as far behind your back as possible
   let best = null,
@@ -91,8 +43,9 @@ function scareTick(dt) {
   s.t += dt;
   if (s.stage === 0 && s.t > 1.1) {
     s.stage = 1;
-    s.torch = P.torch || (P.hidden && P.wasTorch);
-    P.torch = P.wasTorch = false;
+    s.torch = P.torch;
+    P.torch = false;
+    P.torchAct = null;
     G.candlesOut = Infinity;
     sfx.powerDown();
     hideToast();
@@ -150,24 +103,9 @@ export function drawScare(t) {
   openEyes(clamp((s.t - 2.6) / 0.35, 0, 1));
 }
 export function scaresTick(dt) {
-  if ((drip -= dt) < 0) {
-    drip = rnd(1.5, 5);
-    const r = pickOne(Object.values(ROOMS)).r;
-    sfx.drip({ x: mid(rnd(r[0], r[2]) | 0), y: 2, z: mid(rnd(r[1], r[3]) | 0) });
-  }
-  const fear = M.state === 'asleep' ? 0 : M.state === 'chase' || M.state === 'sniff' ? 1 : clamp(1.25 - dist(M, P) / 9, 0, 0.9);
-  if ((heart -= dt) < 0 && fear > 0.1) {
-    heart = 1.5 - fear * 0.7;
-    sfx.heart(fear * 0.8);
-  }
   G.gutter = Math.max(0, G.gutter - dt);
   G.candlesOut = Math.max(0, G.candlesOut - dt);
-  if (G.scare) return scareTick(dt);
-  if (M.state === 'chase' || M.state === 'sniff' || G.lock?.c.easy) return;
-  if ((next -= dt) < 0) {
-    next = rnd(...TUNE.scareEvery);
-    const name = pickOne(Object.keys(SCARES).filter((n) => n !== last && (n !== 'candles' || !G.hunted)));
-    last = name;
-    SCARES[name]();
-  }
+  dreadTick(dt);
+  hauntTick(dt);
+  if (G.scare) scareTick(dt);
 }

@@ -2,9 +2,9 @@
 // Each scene is a small film: lines of text, sounds at exact moments, and a `view` that moves the camera.
 import { $, clamp, calm, dist, pickOne } from './util.js';
 import { G, P, M } from './state.js';
-import { mid, ROOMS, route } from './map.js';
+import { mid, ROOMS, HUNTED, route } from './map.js';
 import { scene, cam, torchLight, resize } from './world.js';
-import { gateObj } from './objects.js';
+import { entryObj } from './objects.js';
 import { beast, poseBeast, openEyes } from './beast.js';
 import { guard, placeGuard, guardLight, boots } from './guard.js';
 import { outside, OUT, HAZE, CHAPEL } from './outside.js';
@@ -16,7 +16,15 @@ const smooth = (a, b, v) => {
 };
 const turn = (a, b, v) => (calm ? (v > (a + b) / 2 ? 1 : 0) : smooth(a, b, v)); // cut instead of swinging round
 const mix = (a, b, k) => a + (b - a) * k;
-const Z = mid(17); // the line through the gate
+// The intro is told along one line: u goes out through the entrance gate, and Z is the middle of it
+const Z = 35,
+  AXIS = mid(15);
+const spot = (u, z) => ({ x: AXIS - (z - Z), z: u + 16 });
+const lookAlong = (u, y, z, au, ay, az, roll) => {
+  const a = spot(u, z),
+    b = spot(au, az);
+  look(a.x, y, a.z, b.x, ay, b.z, roll);
+};
 let film = null,
   time = 0;
 
@@ -50,7 +58,8 @@ const showBeast = (x, z, yaw, speed, mode, t, gait = 0) => {
 };
 
 /* ---------- How you got here ---------- */
-const DROP = 40.6; // where he lets go of you
+const DROP = 42.6; // where he lets go of you
+const START = mid(30);
 const intro = {
   length: 34,
   lines: [
@@ -59,28 +68,28 @@ const intro = {
     [12.2, 4.4, 'He shut you in with a lock you built yourself.'],
     [18.6, 3.2, 'You are not alone down here.'],
     [22, 4.6, 'The prisoners called it the Listener. It is blind, but it hears every step, and it feels the heat of a flame.'],
-    [28.2, 5.4, 'You crawl until you find an empty cell. One of the chests still holds the key to the gate. Be quiet.'],
+    [28.2, 5.4, 'There is another way out, the Lower Gate, and one of the chests still holds its key. Be quiet.'],
   ],
   cues: [
     ...[0.2, 1.4, 2.6, 3.8, 5, 6.2, 7.4].map((t) => [t, () => sfx.drag()]),
     ...[0.5, 1.15, 1.8, 2.45, 3.1, 3.75, 4.4, 5.05, 5.7, 6.35, 7, 7.65].map((t) => [t, () => sfx.boot(guard.position)]),
     [8.4, () => sfx.fall()],
     ...[9.4, 10, 10.6, 11.2].map((t) => [t, () => sfx.boot(guard.position)]),
-    [11.55, () => sfx.chains({ x: 48, y: 2, z: Z })],
+    [11.55, () => sfx.chains({ ...spot(48, Z), y: 2 })],
     [
       12,
       () => {
-        sfx.slam({ x: 47, y: 1, z: Z });
-        sfx.gateShut({ x: 47, y: 1, z: Z });
+        sfx.slam({ ...spot(47, Z), y: 1 });
+        sfx.gateShut({ ...spot(47, Z), y: 1 });
         G.shake = 0.12;
       },
     ],
     [13.4, () => sfx.pin()],
     ...[14.9, 15.5, 16.1].map((t) => [t, () => sfx.boot(guard.position)]),
-    [17.4, () => sfx.slam({ x: 56, y: 3, z: Z })],
+    [17.4, () => sfx.slam({ ...spot(56, Z), y: 3 })],
     [18.4, () => (G.breath = 1.4)],
     [21.2, () => sfx.dread()],
-    [25.6, () => sfx.growl({ x: DROP - 1.5, y: 1.4, z: Z })],
+    [25.6, () => sfx.growl({ ...spot(DROP - 1.5, Z), y: 1.4 })],
     [27.4, () => (G.breath = 0)],
     [28.4, () => sfx.light()],
   ],
@@ -89,14 +98,14 @@ const intro = {
     zoom(mix(0.86, 1, smooth(29, 33, t)));
     if (t < 8.4) {
       // 1. dragged in by the feet
-      const x = 46.2 - t * 0.95,
+      const x = 46.2 - t * 0.71,
         sway = calm ? 0 : Math.sin(t * 4.8);
-      placeGuard(x, 0, Z + 0.1, -Math.PI / 2, t * 4.8, t);
+      placeGuard(spot(x, Z + 0.1).x, 0, spot(x, Z + 0.1).z, Math.PI, t * 4.8, t);
       boots.visible = true;
-      boots.position.set(x + 1.5, 0.12 + sway * 0.012, Z - 0.02);
-      boots.rotation.y = -Math.PI / 2;
-      gateObj.position.y = 2.7;
-      look(x + 2.35, 0.82 + sway * 0.02, Z + sway * 0.03, x - 1, 1.02, Z + 0.15 + sway * 0.05, sway * 0.03);
+      boots.position.set(spot(0, Z - 0.02).x, 0.12 + sway * 0.012, spot(x + 1.5, Z).z);
+      boots.rotation.y = Math.PI;
+      entryObj.position.y = 2.7;
+      lookAlong(x + 2.35, 0.82 + sway * 0.02, Z + sway * 0.03, x - 1, 1.02, Z + 0.15 + sway * 0.05, sway * 0.03);
       lamp(guardLight(), 24);
       fade(Math.max(1 - t / 1.2, smooth(8.05, 8.3, t)));
     } else if (t < 18) {
@@ -106,26 +115,26 @@ const intro = {
         x = Math.min(49.3, 46.3 + s * 1.15) + out,
         still = x === 49.3,
         step = clamp(Math.ceil((x - 49.65) / 0.5), 0, 4) * 0.22;
-      placeGuard(x, step, Z + 0.25, still && s > 3 ? -Math.PI / 2 : Math.PI / 2, still ? 0 : x * 5, t);
+      placeGuard(spot(x, Z + 0.25).x, step, spot(x, Z + 0.25).z, still && s > 3 ? Math.PI : 0, still ? 0 : x * 5, t);
       if (x > 51.6) guard.visible = false;
-      gateObj.position.y = 2.7 * (1 - clamp((s - 3.2) / 0.4, 0, 1) ** 2);
+      entryObj.position.y = 2.7 * (1 - clamp((s - 3.2) / 0.4, 0, 1) ** 2);
       const roll = calm ? 0 : 0.22 - smooth(0.4, 3, s) * 0.1;
-      look(DROP, 0.42, Z + 0.5, 48.3, 1.35, Z + 0.1, roll);
+      lookAlong(DROP, 0.42, Z + 0.5, 48.3, 1.35, Z + 0.1, roll);
       const gone = smooth(6.6, 8.6, s);
       lamp(guardLight(), 26 * (1 - gone));
       G.dark = smooth(6.4, 8.9, s);
       fade(1 - smooth(0.2, 1, s));
     } else if (t < 28) {
       // 3. something else is in the room
-      gateObj.position.y = 0;
+      entryObj.position.y = 0;
       const s = t - 18,
         k = turn(0.4, 3, s);
       G.dark = 1;
-      lamp([DROP, 1, Z], 0);
+      lamp([AXIS, 1, DROP + 16], 0);
       const a = mix(0, Math.PI, k);
-      look(DROP, mix(0.42, 0.7, k), Z + 0.5, DROP + Math.cos(a) * 5, mix(1.3, 1.75, k), Z + 0.4 + Math.sin(a) * 3);
+      lookAlong(DROP, mix(0.42, 0.7, k), Z + 0.5, DROP + Math.cos(a) * 5, mix(1.3, 1.75, k), Z + 0.4 + Math.sin(a) * 3);
       const close = smooth(4.6, 8, s) * 2.8;
-      showBeast(34.6 + close, Z - 0.1, Math.PI / 2, 0, 'listen', t);
+      showBeast(spot(0, Z - 0.1).x, 36.6 + close + 16, 0, 0, 'listen', t);
       openEyes(smooth(3.1, 3.9, s) * (1 - smooth(8.3, 8.6, s)));
       fade(smooth(8.6, 9.2, s));
     } else {
@@ -135,8 +144,8 @@ const intro = {
       G.dark = 1 - smooth(1.5, 4.5, s);
       openEyes(1);
       G.hand = s > 0.5;
-      look(mid(3), mix(0.55, 1.62, up), mid(18), mid(3), mix(0.9, 1.62, up), mid(18) - 4);
-      lamp([mid(3) + 0.2, mix(0.7, 1.74, up), mid(18) - 0.15], s > 0.5 ? 27 * smooth(0.5, 1.6, s) : 0);
+      look(AXIS, mix(0.55, 1.62, up), START, AXIS, mix(0.9, 1.62, up), START - 4);
+      lamp([AXIS + 0.2, mix(0.7, 1.74, up), START - 0.15], s > 0.5 ? 27 * smooth(0.5, 1.6, s) : 0);
       fade(1 - smooth(0.4, 1.4, s));
     }
   },
@@ -151,7 +160,7 @@ const LAST = [
 const dead = {
   length: 6.2,
   start() {
-    const far = Object.values(ROOMS)
+    const far = HUNTED.map((n) => ROOMS[n])
       .map((r) => ({ x: mid(r.c[0]), z: mid(r.c[1]) }))
       .sort((a, b) => dist(b, P) - dist(a, P))[0];
     this.path = route(M.x, M.z, far.x, far.z) ?? [{ x: M.x, z: M.z + 4 }];
@@ -192,8 +201,9 @@ function goOutside() {
 }
 export function backInside() {
   outside.visible = false;
-  scene.fog.color.set(0x050406);
-  scene.fog.density = 0.045;
+  scene.fog.color.set(0x030304);
+  scene.fog.density = 0.075;
+  entryObj.position.y = 0; // also when the story is skipped while the gate is still up
   cam.far = 60;
   G.dark = 0;
   G.hand = false;

@@ -2,6 +2,7 @@
 import * as THREE from './three.js';
 import { rnd, pickOne, shuffle } from './util.js';
 import './dungeon.js';
+import { resetDoors } from './doors.js';
 import { S, mid, I, solid, boxes, block, unblock } from './map.js';
 import { scene, Builder, glowMat, WOOD, IRON } from './world.js';
 
@@ -71,48 +72,128 @@ function makeCabinet() {
   b.build(o);
   return { type: 'hide', o };
 }
-export const chests = [0, 1, 2, 3, 4].map(makeChest),
-  cabinets = [0, 1, 2, 3, 4].map(makeCabinet);
+/* Places a chest or cabinet may stand: [x, z, which way it faces]. The first chest is always at the entrance. */
+export const CHEST_SPOTS = {
+  start: [[17, 27, 'S']],
+  store: [
+    [11, 25, 'W'],
+    [7, 23, 'E'],
+  ],
+  prison: [
+    [23, 27, 'N'],
+    [26, 22, 'S'],
+    [20, 27, 'N'],
+  ],
+  flood: [
+    [1, 16, 'E'],
+    [8, 20, 'W'],
+    [7, 14, 'S'],
+  ],
+  crypt: [
+    [9, 6, 'S'],
+    [8, 10, 'E'],
+    [12, 10, 'N'],
+  ],
+  ritual: [
+    [26, 12, 'W'],
+    [21, 9, 'E'],
+    [22, 13, 'N'],
+  ],
+  gate: [
+    [15, 6, 'N'],
+    [20, 6, 'N'],
+  ],
+};
+// Cabinets to hide in. One stands at a random place from each list
+export const HIDE_SPOTS = [
+  [[17, 30, 'W']],
+  [
+    [7, 26, 'E'],
+    [11, 23, 'W'],
+  ],
+  [
+    [26, 27, 'N'],
+    [19, 23, 'E'],
+  ],
+  [[8, 14, 'S']],
+  [
+    [12, 20, 'N'],
+    [18, 20, 'N'],
+  ],
+  [
+    [14, 7, 'W'],
+    [14, 10, 'W'],
+  ],
+  [
+    [21, 13, 'N'],
+    [26, 7, 'S'],
+  ],
+  [
+    [15, 3, 'S'],
+    [21, 5, 'W'],
+  ],
+];
+export const chests = Object.keys(CHEST_SPOTS).map(makeChest),
+  cabinets = HIDE_SPOTS.map(makeCabinet);
 
-/* The gate */
-export const gateObj = new THREE.Group();
-gateObj.position.set(mid(24) - 0.7, 0, mid(17));
-scene.add(gateObj);
-{
-  const b = new Builder();
+/* The two gates: the one you were dragged in through, and the way out */
+function makeGate(x, z, front) {
+  const o = new THREE.Group(),
+    b = new Builder();
+  o.position.set(x, 0, z);
+  o.rotation.y = front > 0 ? 0 : Math.PI;
+  scene.add(o);
   for (let k = 0; k < 7; k++) {
-    b.box(0.08, 2.9, 0.08, 0, 1.5, -0.87 + k * 0.29, 0x5b5b67);
-    b.add(new THREE.ConeGeometry(0.06, 0.16, 4), 0, 0.05, -0.87 + k * 0.29, 0x5b5b67, { rx: Math.PI });
+    b.box(0.08, 2.9, 0.08, -0.87 + k * 0.29, 1.5, 0, 0x5b5b67);
+    b.add(new THREE.ConeGeometry(0.06, 0.16, 4), -0.87 + k * 0.29, 0.05, 0, 0x5b5b67, { rx: Math.PI });
   }
-  for (const y of [0.6, 1.35, 2.1, 2.8]) b.box(0.06, 0.09, 1.9, 0, y, 0, 0x4c4c57);
-  b.box(0.16, 0.34, 0.3, -0.05, 1.25, 0, 0xb08a3e).box(0.02, 0.12, 0.05, -0.14, 1.22, 0, 0x0a0808);
-  b.build(gateObj);
+  for (const y of [0.6, 1.35, 2.1, 2.8]) b.box(1.9, 0.09, 0.06, 0, y, 0, 0x4c4c57);
+  b.box(0.3, 0.34, 0.16, 0, 1.25, 0.05, 0xb08a3e).box(0.05, 0.12, 0.02, 0, 1.22, 0.14, 0x0a0808);
+  b.build(o);
+  return o;
 }
-export const gateBox = { x: mid(24) - 0.7, z: mid(17), hx: 0.15, hz: 1 };
-boxes.push(gateBox);
-solid[I(24, 17)] = 1;
-export const gate = { type: 'gate', x: mid(24) - 0.8, z: mid(17) };
+export const gateObj = makeGate(mid(18), mid(2) + 0.7, 1),
+  entryObj = makeGate(mid(15), mid(32) - 0.7, -1);
+export const gateBox = { x: mid(18), z: mid(2) + 0.7, hx: 1, hz: 0.15 };
+boxes.push(gateBox, { x: mid(15), z: mid(32) - 0.7, hx: 1, hz: 0.15 });
+solid[I(18, 2)] = solid[I(15, 32)] = 1;
+export const gate = { type: 'gate', x: mid(18), z: mid(2) + 0.8 },
+  entry = { type: 'entry', x: mid(15), z: mid(32) - 0.8 };
 
 /* Notes scratched by earlier prisoners: [square, which way it faces, text] */
 const NOTES = [
   [
-    [2, 15],
+    [13, 27],
     'S',
     'They took my tools but missed one pick. Every lock down here is my own work. I know how they sound when they give.',
   ],
   [
-    [9, 10],
+    [12, 15],
     'E',
     'Night nine. The guards will not come down any more. The warden sends the Listener instead. It rang the chapel bell once, before he kept it in the dark so long that it went blind.',
   ],
   [
-    [1, 4],
-    'E',
-    'We thought a blind thing would be easy to hide from. It feels a flame on its skin. Put your light out when it is near.',
+    [20, 22],
+    'S',
+    'We thought a blind thing would be easy to hide from. It feels a flame on its skin. Put your light out when it is near. And if you sweat, it knows.',
   ],
-  [[23, 5], 'W', 'Throw something. Anything. It goes to the loudest place first. Tomas lived two more days that way.'],
   [
-    [22, 15],
+    [8, 17],
+    'W',
+    'Throw something. Anything. It goes to the loudest place first. Tomas lived two more days that way. Stay out of the water. It carries every step.',
+  ],
+  [
+    [10, 6],
+    'S',
+    'There are two of them. The small one lives here, with the dead. It cannot smell and it cannot feel a flame. So do not run. Do not even walk. Creep.',
+  ],
+  [
+    [24, 7],
+    'S',
+    'Harrow did not find it down here. He made it. He asked for something that would hear every whisper in his prison, and this is where the bell ringer was given to it.',
+  ],
+  [
+    [21, 3],
     'S',
     'It smells the cabinets now. When it stops outside, hold your breath. And the gate screams when it opens, so be ready.',
   ],
@@ -133,47 +214,6 @@ export const notes = NOTES.map(([[x, z], f, text], i) => {
   return { type: 'note', o, x: o.position.x, z: o.position.z, text, i, read: false };
 });
 
-/* Places a chest or cabinet may stand: [x, z, which way it faces]. The first of each is always in the starting cell. */
-export const CHEST_SPOTS = {
-  start: [[4, 15, 'S']],
-  crypt: [
-    [3, 1, 'S'],
-    [6, 3, 'W'],
-  ],
-  store: [
-    [23, 3, 'W'],
-    [18, 3, 'E'],
-    [21, 1, 'S'],
-  ],
-  hall: [
-    [15, 14, 'N'],
-    [9, 13, 'E'],
-    [16, 10, 'W'],
-  ],
-  gate: [
-    [20, 19, 'N'],
-    [18, 18, 'E'],
-  ],
-};
-export const HIDE_SPOTS = {
-  start: [[5, 19, 'N']],
-  crypt: [
-    [6, 1, 'S'],
-    [6, 6, 'N'],
-  ],
-  store: [
-    [18, 1, 'S'],
-    [20, 6, 'N'],
-  ],
-  hall: [
-    [9, 8, 'S'],
-    [16, 14, 'N'],
-  ],
-  gate: [
-    [23, 19, 'N'],
-    [21, 19, 'N'],
-  ],
-};
 const STEP = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] };
 function stand(t, [x, z, f], back, hx, hz, isTall) {
   const a = FACE[f],
@@ -196,20 +236,24 @@ export function newLayout(choose = pickOne) {
       unblock(t.cell, t.box);
       t.box = null;
     }
-  const rooms = Object.keys(CHEST_SPOTS);
-  rooms.forEach((r, i) => {
-    stand(chests[i], choose(CHEST_SPOTS[r]), 0.45, 0.52, 0.36, false);
-    stand(cabinets[i], choose(HIDE_SPOTS[r]), 0.55, 0.52, 0.36, true);
-  });
-  // the first chest is an easy lesson; the key is never in it, nor in the gate room
-  const loot = shuffle([
-    { key: 1, stones: 1 },
-    { oil: 1, bandages: 1 },
+  Object.values(CHEST_SPOTS).forEach((spots, i) => stand(chests[i], choose(spots), 0.45, 0.52, 0.36, false));
+  HIDE_SPOTS.forEach((spots, i) => stand(cabinets[i], choose(spots), 0.55, 0.52, 0.36, true));
+  resetDoors();
+  // the first chest is an easy lesson; the key is never close to the entrance, nor beside the gate
+  const loot = [
     { oil: 1, stones: 2 },
-  ]);
+    { oil: 1, stones: 2 },
+    ...shuffle([
+      { key: 1, stones: 1 },
+      { oil: 1, bandages: 1 },
+      { oil: 1, stones: 2 },
+      { bandages: 1, stones: 2 },
+    ]),
+    { oil: 1, bandages: 1 },
+  ];
   chests.forEach((c, i) => {
     Object.assign(c, {
-      loot: i === 0 ? { oil: 1, stones: 2 } : i === 4 ? { oil: 1, bandages: 1 } : loot[i - 1],
+      loot: loot[i],
       easy: i === 0,
       state: 'locked',
       pins: 0,
@@ -225,5 +269,5 @@ export function newLayout(choose = pickOne) {
   gate.t = 0;
   gateObj.position.y = 0;
   gateBox.off = false;
-  solid[I(24, 17)] = 1;
+  solid[I(18, 2)] = 1;
 }

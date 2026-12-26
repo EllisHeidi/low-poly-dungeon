@@ -11,6 +11,10 @@
     'Turn the pick slowly and listen. The bright click is the one you want.',
     'Throw a stone, and it will go to look for the stone instead of you.',
     'When it sniffs at your cabinet, hold your breath.',
+    'Running and a burning torch make you sweat. It can smell that. Cool down in the dark, or in water.',
+    'Sneak when you open a door, and it hardly makes a sound.',
+    'Water carries every step. Creep through it, or find another way.',
+    'A door you left closed is open now. That tells you something.',
     'Read what the others left on the walls. All of it.',
   ];
   let tip = Math.floor(Math.random() * TIPS.length),

@@ -11,12 +11,22 @@ export const TUNE = {
   noiseStone: 24,
   noiseGasp: 12,
   noiseGate: 99,
+  noiseDoor: [3, 9], // opening a door while sneaking, and while standing
+  noiseBar: 12,
+  noiseFall: 11, // a stone that drops from the ceiling by itself
+  noiseVoice: [3, 12, 30], // your real voice: whispering, talking, shouting
+  crawlerSpeed: 4,
+  crawlerEars: 1, // 2 = hears twice as far
+  crawlerRest: 14, // after a bite it leaves you alone for a while
+  waterSlow: 0.7,
+  waterLoud: 1.6, // steps in deep water are this much louder
   monsterRoam: 1.5,
   monsterCheck: 2.7,
   monsterChase: 4.25,
+  sneakUp: 1.5, // when it does not want to be heard
   seeTorch: 9,
   seeDark: 2.6, // how close you must be before it notices you
-  torchSeconds: 210,
+  torchSeconds: 260,
   oilSeconds: 100,
   staminaSeconds: 5,
   pinWidth: [9, 7, 5.5], // lock sweet spot, degrees to each side
@@ -27,5 +37,29 @@ export const TUNE = {
   huntedRoam: 1.9,
   huntedCheck: 3.1, // after you take the key it moves faster and stays closer
   huntedLight: 0.5, // how much of the corridor light comes back
-  scareEvery: [22, 45],
+  // It has one of these minds each game, and the game never tells you which. Chances are 0 to 1.
+  // stalk: follow you unseen instead of attacking. search: go through the room and its cabinets.
+  // fake: pretend to leave. lurk: wait without a sound near your hiding place.
+  minds: {
+    patient: { stalk: 0.25, search: 0.5, fake: 0.3, lurk: 0.65, roam: 1.4, lurkFor: [12, 22] },
+    stalker: { stalk: 0.9, search: 0.4, fake: 0.3, lurk: 0.4, roam: 1.5, lurkFor: [6, 12] },
+    hunter: { stalk: 0, search: 1, fake: 0.15, lurk: 0.15, roam: 1.9, lurkFor: [4, 7] },
+    liar: { stalk: 0.35, search: 0.6, fake: 0.85, lurk: 0.4, roam: 1.5, lurkFor: [7, 13] },
+  },
+  stalkFor: [16, 38],
+  // sweat, in seconds from dry to soaked and back
+  sweatTorch: 210,
+  sweatRun: 16,
+  sweatDry: 45,
+  sweatWash: 7,
+  smellFar: 13, // how far it smells you when you are soaked, in metres along the corridors
+  torchOut: 0.9,
+  torchLight: 1.8,
+  noiseTorch: [6, 9], // putting it out, lighting it
+  noisePant: 6,
+  // the waves of fear, in seconds (js/dread.js)
+  quietSpell: [22, 38],
+  smallEvery: [7, 15],
+  reliefSpell: [28, 55],
+  bigChance: 0.6, // otherwise it builds up and nothing happens
 };

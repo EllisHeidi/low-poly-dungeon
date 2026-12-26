@@ -2,15 +2,16 @@
 import { clamp } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, keys, stick } from './state.js';
-import { mid, boxes } from './map.js';
-import { sfx } from './sound.js';
+import { mid, boxes, wading, safeAt } from './map.js';
+import { puddles } from './dungeon.js';
+import { sfx, caption } from './sound.js';
 import { toast, showNote } from './hud.js';
 import { makeNoise, gasped } from './monster.js';
 
 export function resetPlayer() {
   Object.assign(P, {
-    x: mid(3),
-    z: mid(18),
+    x: mid(15),
+    z: mid(30),
     yaw: 0,
     pitch: 0,
     y: 1.6,
@@ -30,6 +31,10 @@ export function resetPlayer() {
     air: 1,
     holding: false,
     winded: false,
+    sweat: 0,
+    torchAct: null,
+    puff: 0,
+    told: {},
   });
 }
 function breathe(dt) {
@@ -43,6 +48,34 @@ function breathe(dt) {
     P.winded = true;
     gasped();
   }
+}
+// Out of breath after running: you pant, and it hears that
+function pant(dt) {
+  if (P.stamina > 0.55 || P.holding || (P.puff -= dt) > 0) return;
+  P.puff = 1.15;
+  sfx.pant(0.25 + (0.55 - P.stamina) * 0.8);
+  if (P.hidden || P.moving < 1) makeNoise(P.x, P.z, TUNE.noisePant);
+  if (P.hidden) caption('You are panting', null, true);
+}
+const once = (name, text) => {
+  if (P.told[name]) return;
+  P.told[name] = true;
+  toast(text, 4.5);
+};
+// Heat and running make you sweat. Darkness dries you slowly, cold water quickly
+function sweat(dt, running) {
+  const wet = !P.hidden && (P.wading || puddles.some((p) => Math.hypot(p.x - P.x, p.z - P.z) < p.r));
+  const safe = safeAt(P.x, P.z) && !G.hunted;
+  if (safe) once('chapel', 'The chapel. It will not come in here. Rest a while');
+  let change = safe ? -1 / 12 : running ? 1 / TUNE.sweatRun : P.torch ? 1 / TUNE.sweatTorch : -1 / TUNE.sweatDry;
+  if (wet && !running) change = -1 / TUNE.sweatWash;
+  if (wet && !P.wet) {
+    sfx.splash();
+    if (P.sweat > 0.25) once('wash', 'The cold water washes the sweat off. Stand still');
+  }
+  P.wet = wet;
+  P.sweat = clamp(P.sweat + change * dt, 0, 1);
+  if (P.sweat > 0.4) once('sweat', 'You are sweating, and it can smell that. Cool down in the dark, or in water');
 }
 function bump() {
   // push the player out of anything solid
@@ -83,7 +116,8 @@ export function playerTick(dt) {
     toast('Out of breath', 1.3);
   }
   if (P.stamina > 0.35) P.tired = false;
-  const speed = going ? (P.sneak ? TUNE.sneak : running ? TUNE.run : TUNE.walk) : 0;
+  P.wading = wading(P.x, P.z);
+  const speed = (going ? (P.sneak ? TUNE.sneak : running ? TUNE.run : TUNE.walk) : 0) * (P.wading ? TUNE.waterSlow : 1);
   P.moving += (speed - P.moving) * Math.min(1, dt * 10);
   if (going) {
     const c = Math.cos(P.yaw),
@@ -94,15 +128,23 @@ export function playerTick(dt) {
     P.bob += (P.moving * dt) / (running ? 1.15 : P.sneak ? 0.6 : 0.78);
     if (Math.floor(before) !== Math.floor(P.bob)) {
       sfx.step(P.sneak ? 0.1 : running ? 0.95 : 0.45);
-      makeNoise(P.x, P.z, P.sneak ? TUNE.noiseSneak : running ? TUNE.noiseRun : TUNE.noiseWalk);
+      let loud = P.sneak ? TUNE.noiseSneak : running ? TUNE.noiseRun : TUNE.noiseWalk;
+      if (P.wading) {
+        sfx.wade(P.sneak ? 0.35 : running ? 1.1 : 0.7);
+        loud = loud * TUNE.waterLoud + 1.5;
+        once('wade', 'Water is loud. Creep through it, or go round');
+      }
+      makeNoise(P.x, P.z, loud);
     }
   }
   if (G.note && Math.hypot(G.note.x - P.x, G.note.z - P.z) > 2.6) showNote(null);
   if (!P.hidden) bump();
   breathe(dt);
+  pant(dt);
+  sweat(dt, running);
   P.y += ((P.hidden ? 1.5 : P.sneak || G.lock ? 1.08 : 1.62) - P.y) * Math.min(1, dt * 8);
   if (P.torch) {
-    P.fuel = Math.max(0, P.fuel - dt / TUNE.torchSeconds);
+    if (G.hunted || !safeAt(P.x, P.z)) P.fuel = Math.max(0, P.fuel - dt / TUNE.torchSeconds);
     if (P.fuel <= 0) {
       P.torch = false;
       sfx.snuff();

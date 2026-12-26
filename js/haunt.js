@@ -10,6 +10,9 @@ import { doors, openDoor, shutDoor } from './doors.js';
 import { beast, poseBeast, openEyes } from './beast.js';
 import { sfx, caption } from './sound.js';
 import { makeNoise } from './monster.js';
+import { forBoth } from './team.js';
+
+const real = forBoth(sfx); // doors really move, so your friend hears those too
 
 const facing = (p) => Math.abs(angDiff(Math.atan2(P.x - p.x, P.z - p.z), P.yaw)); // 0 = you look straight at it
 const seen = (p) => facing(p) < 1.05 && clearLine(P.x, P.z, p.x, p.z, tall);
@@ -154,14 +157,14 @@ export const HAUNT_SMALL = {
   doorShuts() {
     const d = doorNear(true, 2.5, 14);
     if (!d || !shutDoor(d, 9, P, M)) return false;
-    sfx.slam({ x: d.x, y: 1.2, z: d.z });
+    real.slam({ x: d.x, y: 1.2, z: d.z });
     caption('A door slams', d, true);
   },
   doorOpens() {
     const d = doorNear(false, 4, 14);
     if (!d) return false;
     openDoor(d, { x: d.x + rnd(-1, 1), z: d.z + rnd(-1, 1) }, 0.7);
-    sfx.doorOpen({ x: d.x, y: 1.2, z: d.z }, false);
+    real.doorOpen({ x: d.x, y: 1.2, z: d.z }, false);
     caption('A door creaks open', d, true);
   },
   lampDies() {

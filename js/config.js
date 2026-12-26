@@ -57,6 +57,8 @@ export const TUNE = {
   torchLight: 1.8,
   noiseTorch: [6, 9], // putting it out, lighting it
   noisePant: 6,
+  helpSeconds: 3.5, // helping your friend up, when you play with two
+  voiceFar: 26, // your friend's real voice is gone after this many metres of corridor
   // the waves of fear, in seconds (js/dread.js)
   quietSpell: [22, 38],
   smallEvery: [7, 15],

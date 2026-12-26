@@ -1,6 +1,7 @@
 // Wooden doors. Some are locked and can be picked, some are barred from one side, and the monster can open them too.
 import * as THREE from './three.js';
 import { rnd, clamp, dist } from './util.js';
+import { F, share } from './team.js';
 import { S, I, mid, cell, solid, tall, boxes } from './map.js';
 import { scene, Builder, WOOD, IRON } from './world.js';
 import './dungeon.js';
@@ -111,14 +112,24 @@ export function openDoor(d, who, pace) {
   const side = d.axis === 'x' ? who.x - d.x : who.z - d.z;
   Object.assign(d, { open: true, want: side > 0 ? 1.75 : -1.75, pace });
   settle(d);
+  share('door', doors.indexOf(d), true, d.want, pace);
 }
 export function shutDoor(d, pace, ...bodies) {
-  if (!d.open || bodies.some((b) => dist(b, d) < 0.95)) return false;
+  if (!d.open || bodies.some((b) => dist(b, d) < 0.95) || (F.on && dist(F, d) < 0.95)) return false;
   Object.assign(d, { open: false, want: 0, pace });
   settle(d);
+  share('door', doors.indexOf(d), false, 0, pace);
   return true;
 }
-export function unlock(d) {
+// Your friend moved a door
+export function doorMoved(i, open, want, pace) {
+  const d = doors[i];
+  if (d.lock) return;
+  Object.assign(d, { open, want, pace });
+  settle(d);
+}
+export function unlock(d, theirs) {
+  if (!theirs) share('unlock', doors.indexOf(d));
   d.lock = null;
   if (d.padlock) d.padlock.visible = false;
   if (d.bar) d.bar.visible = false;

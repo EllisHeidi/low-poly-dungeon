@@ -795,7 +795,8 @@ kbd {
   background: linear-gradient(90deg, rgba(3, 3, 8, 0.72) 0, rgba(3, 3, 8, 0.5) 26%, transparent 46%);
 }
 .ingame #again,
-.ingame #installchoice {
+.ingame #installchoice,
+.ingame #friendchoice {
   display: none;
 }
 .page #shade,
@@ -1139,4 +1140,57 @@ h2 {
 }
 #panel li + li {
   margin-top: 8px;
+}
+
+/* playing with a friend */
+#joinrow {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+}
+#joincode {
+  width: 170px;
+  min-height: 48px;
+  padding: 0 14px;
+  background: #0b0a10;
+  border: 2px solid #5a5350;
+  border-radius: 5px;
+  color: #f1d3a6;
+  font: inherit;
+  font-size: 24px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+#joincode::placeholder {
+  color: #7a716c;
+}
+#panel section #code {
+  color: #ffc766;
+  font:
+    700 64px/1 'Grenze',
+    Georgia,
+    serif;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+#teammsg:not(:empty) {
+  min-height: 1.4em;
+}
+#teammsg.warn {
+  color: #ffb27a;
+}
+#teamgo {
+  background: linear-gradient(100deg, #a8590f, #7c3f0a);
+  border-color: #ff9d3a;
+}
+#live {
+  flex: none;
+  color: #9fd0a8;
+  font-size: 15px;
+}
+#live.off {
+  color: #ff9a86;
+}
+#live:not([hidden]) {
+  margin-bottom: 3px;
 }

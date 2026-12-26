@@ -4,10 +4,11 @@ import * as THREE from './three.js';
 import { rnd, clamp, pickOne, angDiff, calm, dist } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, M } from './state.js';
+import { share, players, standing, forBoth, captionForBoth } from './team.js';
 import { S, I, ROOMS, mid, cell, solid, field, route, clearLine, freeNear } from './map.js';
 import { scene } from './world.js';
 import { part, joint, mat, makeEye, setEye } from './beast.js';
-import { sfx, caption } from './sound.js';
+import { sfx as mySfx, caption as myCaption } from './sound.js';
 import { toast } from './hud.js';
 import { makeNoise } from './monster.js';
 
@@ -167,6 +168,9 @@ function pose(t) {
   }
 }
 /* ---------- What it does ---------- */
+let T = P; // the player closest to it
+const sfx = forBoth(mySfx, () => T),
+  caption = captionForBoth(myCaption, () => T);
 const reach = (x, z) => {
   const a = freeNear(x, z),
     b = freeNear(C.x, C.z);
@@ -196,27 +200,34 @@ export function crawlerHears(x, z, radius) {
   }
   Object.assign(C, { state: 'hunt', goal: freeNear(x, z), path: null });
   // close to you it needs no map
-  if (!P.hidden && dist({ x, z }, P) < 0.6) C.goal = { x: P.x, z: P.z };
+  const who = standing().find((p) => !p.hidden && dist({ x, z }, p) < 0.6);
+  if (who) C.goal = { x: who.x, z: who.z };
 }
-function bite() {
+// What the bite does to you, in your own game
+export function bitten() {
   G.hurt = 1;
   G.shake = calm ? 0 : 0.08;
-  sfx.hit();
-  sfx.shriek({ x: C.x, y: 0.6, z: C.z });
-  caption('The Crawler shrieks', C, true);
+  mySfx.hit();
   if (P.hp > 1) P.hp--;
   toast(P.hp > 1 ? 'It bit you, and its scream calls the other one!' : 'You will not survive another wound. Hide!', 3);
+}
+function bite() {
+  T === P ? bitten() : share('bitten');
+  sfx.shriek({ x: C.x, y: 0.6, z: C.z });
+  caption('The Crawler shrieks', C, true);
   Object.assign(C, {
     state: 'flee',
-    goal: homes().sort((a, b) => dist(b, P) - dist(a, P))[0],
+    goal: homes().sort((a, b) => dist(b, T) - dist(a, T))[0],
     path: null,
     rest: TUNE.crawlerRest,
   });
-  makeNoise(P.x, P.z, 40);
+  makeNoise(T.x, T.z, 40, T);
 }
 export function crawlerTick(dt, t) {
   C.rest -= dt;
-  const d = dist(C, P);
+  const near = players().sort((a, b) => dist(C, a) - dist(C, b));
+  T = near.find((p) => !p.down && !p.hidden) ?? near[0];
+  const d = dist(C, T);
   if ((C.click -= dt) <= 0) {
     C.click = rnd(5, 12);
     if (C.state === 'still' && d < 13) {
@@ -229,7 +240,7 @@ export function crawlerTick(dt, t) {
   else if (C.state === 'flee') want = TUNE.crawlerSpeed * 1.1;
   else if (C.state === 'home') want = 1.3;
   else if (C.state === 'listen' && (C.wait -= dt) <= 0) Object.assign(C, { state: 'home', goal: pickOne(homes()), path: null });
-  if (C.state === 'hunt' && !P.hidden && d < 1.15 && clearLine(C.x, C.z, P.x, P.z, solid)) return bite();
+  if (C.state === 'hunt' && !T.hidden && !T.down && d < 1.15 && clearLine(C.x, C.z, T.x, T.z, solid)) return bite();
   if (want && C.goal) {
     C.path ??= route(C.x, C.z, C.goal.x, C.goal.z);
     let next = null;

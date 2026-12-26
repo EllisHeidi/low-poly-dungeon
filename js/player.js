@@ -2,6 +2,7 @@
 import { clamp } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, keys, stick } from './state.js';
+import { F, link } from './team.js';
 import { mid, boxes, wading, safeAt } from './map.js';
 import { puddles } from './dungeon.js';
 import { sfx, caption } from './sound.js';
@@ -35,6 +36,9 @@ export function resetPlayer() {
     torchAct: null,
     puff: 0,
     told: {},
+    down: false,
+    out: false,
+    help: 0,
   });
 }
 function breathe(dt) {
@@ -108,7 +112,7 @@ export function playerTick(dt) {
     f /= L;
     s /= L;
   }
-  const going = L > 0.15 && !G.lock && !P.hidden;
+  const going = L > 0.15 && !G.lock && !P.hidden && !P.down;
   const running = going && (keys.ShiftLeft || keys.ShiftRight || keys.run) && !P.sneak && !P.tired && f > -0.1;
   P.stamina = clamp(P.stamina + (running ? -dt / TUNE.staminaSeconds : dt / 7), 0, 1);
   if (P.stamina <= 0 && !P.tired) {
@@ -142,7 +146,7 @@ export function playerTick(dt) {
   breathe(dt);
   pant(dt);
   sweat(dt, running);
-  P.y += ((P.hidden ? 1.5 : P.sneak || G.lock ? 1.08 : 1.62) - P.y) * Math.min(1, dt * 8);
+  P.y += ((P.down ? 0.32 : P.help ? 0.9 : P.hidden ? 1.5 : P.sneak || G.lock ? 1.08 : 1.62) - P.y) * Math.min(1, dt * 8);
   if (P.torch) {
     if (G.hunted || !safeAt(P.x, P.z)) P.fuel = Math.max(0, P.fuel - dt / TUNE.torchSeconds);
     if (P.fuel <= 0) {

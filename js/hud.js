@@ -1,6 +1,7 @@
 // What you see on top of the game: health, torch, items, messages and hints.
 import { $, touchy } from './util.js';
 import { G, P } from './state.js';
+import { F } from './team.js';
 import { gate, notes } from './objects.js';
 import { barHere } from './doors.js';
 import { micOn, micLevel, voiceWord } from './mic.js';
@@ -19,13 +20,13 @@ const ICON = {
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 let drawn = '';
 export function drawHud(force) {
-  const now = [P.hp, Math.ceil(P.fuel * 50), Math.ceil(P.sweat * 20), P.stones, P.bandages, P.key].join();
+  const now = [P.hp, Math.ceil(P.fuel * 50), Math.ceil(P.sweat * 20), P.stones, P.bandages, P.key, F.on && F.hp].join();
   if (now === drawn && !force) return;
   drawn = now;
   $('stats').innerHTML = `<span aria-label="Health ${P.hp} of 3">${ICON.life.repeat(P.hp) + ICON.lost.repeat(3 - P.hp)}</span>
     <span aria-label="Torch fuel">${ICON.torch}<span class="bar"><i style="width:${P.fuel * 100}%"></i></span></span>
     <span aria-label="How much you sweat" class="${P.sweat > 0.4 ? 'smelly' : ''}">${ICON.sweat}<span class="bar small"><i style="width:${P.sweat * 100}%"></i></span></span>
-    <span>${ICON.stone}${count(P.stones, 'stone')}</span><span>${ICON.band}${count(P.bandages, 'bandage')}</span>${P.key ? `<span>${ICON.key}Gate key</span>` : ''}`;
+    <span>${ICON.stone}${count(P.stones, 'stone')}</span><span>${ICON.band}${count(P.bandages, 'bandage')}</span>${P.key ? `<span>${ICON.key}Gate key</span>` : ''}${F.on ? `<span class="mate" aria-label="Your friend's health">Friend ${F.hp > 0 ? ICON.life.repeat(F.hp) : 'is down'}</span>` : ''}`;
 }
 let left = 0;
 export function toast(text, seconds = 3) {
@@ -38,14 +39,17 @@ export function hideToast() {
   left = 0;
 }
 export function showGoal() {
-  $('goal').textContent =
-    gate.state !== 'locked'
-      ? 'Get out through the gate'
-      : P.key
-        ? 'Take the key to the Lower Gate, in the north'
-        : P.opened
-          ? 'Find the gate key in one of the chests'
-          : 'Pick the lock of the chest in this room';
+  $('goal').textContent = P.down
+    ? 'You are down. Call out, and wait for your friend'
+    : F.on && F.down
+      ? 'Your friend is down. Find them and help them up'
+      : gate.state !== 'locked'
+        ? 'Get out through the gate'
+        : P.key
+          ? 'Take the key to the Lower Gate, in the north'
+          : P.opened
+            ? 'Find the gate key in one of the chests'
+            : 'Pick the lock of the chest in this room';
 }
 export function showNote(n) {
   G.note = n;
@@ -101,9 +105,11 @@ export function hudTick(dt, target) {
           : 'Hold Space to hold your breath';
   }
   const key = touchy ? '<kbd>Use</kbd>' : '<kbd>E</kbd>';
-  const text = target
-    ? `${key} ${{ chest: 'Pick the lock', hide: 'Hide inside', out: 'Step out', note: 'Read the note', gate: P.key ? 'Unlock the gate' : 'Try the gate', entry: 'Try the gate', door: doorWord(target) }[target.type]}`
-    : '';
+  const text = P.help
+    ? 'Helping your friend up. Stay still'
+    : target
+      ? `${key} ${{ chest: 'Pick the lock', hide: 'Hide inside', out: 'Step out', call: 'Call for help', friend: 'Help your friend up', note: 'Read the note', gate: P.key ? 'Unlock the gate' : 'Try the gate', entry: 'Try the gate', door: doorWord(target) }[target.type]}`
+      : '';
   if ($('prompt').innerHTML !== text) $('prompt').innerHTML = text;
   $('dot').hidden = !!G.lock;
 }

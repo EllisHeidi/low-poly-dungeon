@@ -20,7 +20,7 @@ There is nothing to build or install.
 | `js/intro.js`, `js/guard.js`, `js/outside.js` | The film before the first game, Warden Harrow, and the hillside at the end |
 | `js/filmkit.js` | Camera, fades and light for all the scenes |
 | `js/install.js`, `sw.js`, `manifest.json` | Installing it on a phone, and playing without internet |
-| `js/lib/`, `fonts/` | three.js and the typefaces, kept with the game |
+| `js/lib/`, `fonts/` | three.js, PeerJS and the typefaces, kept with the game |
 | `js/state.js` | Shared data: the player, the monster, the game |
 | `js/map.js` | The dungeon as a grid of squares, and finding a way through it |
 | `js/world.js` | Renderer, lights, the torch in your hand, low-poly building tools |
@@ -36,11 +36,13 @@ There is nothing to build or install.
 | `js/dread.js` | Decides when to be quiet and when to frighten you: noises, footsteps behind you, silence |
 | `js/haunt.js` | The dungeon turns on you: doors, lamps, falling things, shadows, marks on the walls |
 | `js/scares.js` | The big scare when you take the key |
+| `js/coop.js`, `js/team.js`, `js/friend.js` | Playing with a friend: joining with a code, what the two games tell each other, voice chat, and how your friend looks |
 | `js/mic.js` | The optional real microphone |
 | `js/sound.js` | Plays sounds from the right place in 3D, with a different echo in every room |
 | `js/hud.js`, `js/input.js`, `js/view.js` | On-screen information, controls, and the camera |
 
 ## How the main ideas work
+- **Two players.** One player gets a code and the other types it in. The free public PeerJS service introduces the two browsers, and then they talk directly. The first player's game moves the monsters and tells the other game where they are. The voice chat gets quieter with the walking distance between you, and its loudness is also a noise the monsters can hear.
 - **Hearing.** Each noise has a distance. The game measures the walking distance from the noise to the monster along the corridors, so walls matter. If it is within reach, the monster goes to look.
 - **The monster's brain** is a state machine: roam, check a noise, listen, approach a cabinet, sniff, chase.
 - **Finding a way.** A breadth-first search gives every square its distance to the target. The monster walks to lower numbers and cuts corners where it can walk in a straight line.

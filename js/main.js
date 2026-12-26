@@ -1,5 +1,5 @@
 // Starts everything: the menus, the story, and the loop that runs about 60 times a second.
-import { $, clamp } from './util.js';
+import { $, clamp, touchy } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, M, keys } from './state.js';
 import { mid } from './map.js';
@@ -8,22 +8,26 @@ import { gate, chests, notes, newLayout } from './objects.js';
 import { startSound, pauseSound, setVolume, hush, hear, sfx, captionTick, soundsArrived } from './sound.js';
 import { drawHud, hudTick, toast, hideToast, showGoal, showNote } from './hud.js';
 import { resetPlayer, playerTick } from './player.js';
-import { resetMonster, monsterTick, wake } from './monster.js';
+import { resetMonster, monsterTick, wake, giveUp } from './monster.js';
 import { doorsTick } from './doors.js';
 import { resetCrawler, crawlerTick } from './crawler.js';
+import { F, share, guest, players, standing, resetFriend } from './team.js';
+import { setUpTeam, leave, teamTick, followMonsters, forgetMonsters, besideHost } from './coop.js';
 import { setUpInstall, keepForOffline } from './install.js';
 import { setUpMic, micTick, micPlay, micReply } from './mic.js';
-import { nearest, lockTick, chestTick, gateTick, stonesTick, torchTick } from './actions.js';
+import { nearest, lockTick, chestTick, gateTick, stonesTick, torchTick, helpTick } from './actions.js';
 import { resetScares, scaresTick } from './scares.js';
 import { viewTick, dieTick } from './view.js';
 import { listenForInput, captureMouse, letGo, showTouchState, settings, looksByDragging, DRAG_HINT } from './input.js';
 import { roll, filmTick, endFilm, backInside } from './cinema.js';
 
 const EXPOSURE = renderer.toneMappingExposure;
-/* A new game */
-function newGame() {
-  newLayout();
+/* A new game. `plan` is the dungeon of the friend you joined */
+function newGame(plan) {
+  const made = newLayout(undefined, plan);
   resetPlayer();
+  resetFriend();
+  forgetMonsters();
   resetMonster();
   resetScares();
   resetCrawler();
@@ -38,15 +42,19 @@ function newGame() {
     reply: 0,
     shake: 0,
     wakeIn: TUNE.quietSeconds,
+    away: false,
+    finder: null,
   });
   $('fade').style.opacity = 0;
   $('slats').hidden = $('lock').hidden = true;
   showNote(null);
   drawHud(true);
   showGoal();
+  return made;
 }
 function play() {
   G.mode = 'play';
+  G.away = false;
   $('menu').hidden = true;
   $('play').hidden = false;
   document.activeElement?.blur();
@@ -63,7 +71,7 @@ function skipFilm(e) {
 }
 // The same screen is used at the start, when you pause and when a game ends
 function menu(title, lead, button) {
-  const paused = G.mode === 'pause';
+  const paused = G.mode === 'pause' || G.away;
   $('menu').classList.remove('first');
   $('menu').classList.toggle('ingame', paused);
   $('title').textContent = title;
@@ -80,15 +88,20 @@ function menu(title, lead, button) {
 }
 const home = () => menu('Low Poly Dungeon', '', 'Play');
 function openPage(id) {
-  for (const p of ['choices', 'settingspage', 'howtopage', 'installpage']) $(p).hidden = p !== id;
+  for (const p of ['choices', 'settingspage', 'howtopage', 'installpage', 'friendpage']) $(p).hidden = p !== id;
   $('menu').classList.toggle('page', id !== 'choices');
   $('panel').scrollTop = 0;
 }
 $('settings').onclick = () => openPage('settingspage');
+$('friend').onclick = () => openPage('friendpage');
 $('howto').onclick = () => openPage('howtopage');
-document.querySelectorAll('#panel section > .back:not(#again)').forEach((b) => (b.onclick = () => openPage('choices')));
+document
+  .querySelectorAll('#panel section > .back:not(#again, #teamback)')
+  .forEach((b) => (b.onclick = () => openPage('choices')));
 $('quit').onclick = () => {
-  if (G.mode === 'pause') {
+  if (G.mode === 'pause' || G.away) {
+    if (F.on) leave();
+    G.away = false;
     hush();
     G.mode = 'title';
     return home();
@@ -103,13 +116,42 @@ $('relight').onclick = () => {
   home();
 };
 const clock = (s) => `${(s / 60) | 0} min ${Math.floor(s % 60)} s`;
+// How it ended, when you were two
+const TOGETHER = {
+  together: [
+    'You all got out',
+    'You found the secret ending. On still mornings the chapel bell rings, and nobody is ever seen ringing it.',
+  ],
+  out: [
+    'You both got out',
+    'Nobody has ever left that place together. They say it ends differently for those who read every note.',
+  ],
+  alone: ['You got out alone', 'Your friend is still down there. For a while you could hear them calling.'],
+  left: ['You were left behind', 'The gate is open, and you cannot reach it. Something heavy walks down the corridor.'],
+  dead: ['It heard you both', 'Two names are scratched into the wall, one below the other.'],
+};
+function finishTogether(won) {
+  const secret = notes.every((n) => n.read),
+    end = !won ? 'dead' : P.down ? 'left' : F.down ? 'alone' : secret ? 'together' : 'out',
+    [title, text] = TOGETHER[end];
+  roll(end === 'together' ? 'together' : end === 'out' || end === 'alone' ? 'out' : 'dead', () => {
+    backInside();
+    hush();
+    G.mode = 'title';
+    const time = won ? `${clock(G.time)}. ` : `You lasted ${clock(G.time)}. `;
+    menu(title, time + text + (guest() ? ' Your friend can start the next game.' : ''), 'Play again');
+  });
+}
 function finish(won) {
+  G.away = false;
+  $('menu').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
   letGo();
   $('fade').style.opacity = $('hurt').style.opacity = 0;
   $('slats').hidden = true;
   hideToast();
   showNote(null);
+  if (F.on) return finishTogether(won);
   const read = notes.filter((n) => n.read).length,
     secret = won && read === notes.length,
     did = `You opened ${P.opened} of ${chests.length} chests and read ${read} of ${notes.length} notes.`,
@@ -137,7 +179,13 @@ function finish(won) {
   });
 }
 function pause() {
-  if (G.mode !== 'play') return;
+  if (G.mode !== 'play' || G.away) return;
+  if (F.on) {
+    // your friend is still in there, so the game goes on
+    G.away = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+    return menu('Menu', 'The dungeon does not wait. You are still standing in it, and so is your friend.', 'Keep playing');
+  }
   G.mode = 'pause';
   pauseSound();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -169,7 +217,8 @@ remember('speed', '100', (v) => (settings.speed = v / 100));
 
 $('go').onclick = () => {
   startSound($('volume').value / 100);
-  if (G.mode === 'pause') return play();
+  if (G.mode === 'pause' || G.away) return play();
+  if (F.on) return guest() ? ($('lead').textContent = 'Waiting for your friend to start.') : begin();
   newGame();
   if (toldStory) return play();
   toldStory = true;
@@ -180,6 +229,17 @@ $('go').onclick = () => {
     play();
   });
 };
+// With a friend there is no intro: the host's dungeon is sent over, and you both stand in it
+function begin(plan) {
+  startSound($('volume').value / 100);
+  if (G.mode === 'film') endFilm();
+  const made = newGame(plan);
+  toldStory = true;
+  if (plan) besideHost();
+  else share('start', made);
+  play();
+  toast(plan && !touchy ? 'You are not alone. Click to look around' : 'You are not alone. Stay close', 5);
+}
 $('again').onclick = () => {
   startSound($('volume').value / 100);
   toldStory = true;
@@ -199,9 +259,47 @@ addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
+// Browsers stop drawing a page you cannot see. With a friend in there the dungeon still has to go on
+let beat = 0;
+setInterval(() => {
+  const t = performance.now(),
+    gap = Math.min(1.5, (t - beat) / 1000);
+  beat = t;
+  if (!document.hidden || !F.on) return;
+  micTick(Math.min(gap, 0.1));
+  for (let left = gap; left > 0 && !['pause', 'title'].includes(G.mode); left -= 0.05) step(Math.min(left, 0.05));
+}, 100);
 listenForInput(pause);
 setUpMic();
 setUpInstall(() => openPage('installpage'));
+const invited = setUpTeam({
+  begin,
+  start: begin,
+  sound: () => startSound($('volume').value / 100),
+  home: () => openPage('choices'),
+  won: () => finish(true),
+  lost() {
+    if (G.mode !== 'play') return;
+    if (P.down) return giveUp();
+    toast('Your friend is gone. You are alone now', 5);
+    showGoal();
+    if (!G.away) return;
+    G.away = false;
+    pause();
+  },
+});
+
+// With a friend, everyone who can still stand has to be there
+function atTheExit() {
+  const there = P.z < mid(1) + 0.95;
+  if (!F.on) return there && finish(true);
+  if (there && !P.out && !F.out && !F.down) toast('You can see the sky. Wait for your friend', 5);
+  P.out = there;
+  if (there) P.z = Math.max(P.z, mid(1) + 0.5);
+  if (guest() || !standing().length || !standing().every((p) => p.out)) return;
+  share('won');
+  finish(true);
+}
 
 /* One small step of time */
 let now = 0;
@@ -211,14 +309,20 @@ function step(dt) {
     G.time += dt;
     playerTick(dt);
     torchTick(dt);
+    helpTick(dt);
+    teamTick(dt);
     if (G.lock) lockTick(dt);
     chests.forEach((c) => chestTick(c, dt));
     gateTick(dt);
     doorsTick(dt, now);
     stonesTick(dt);
-    if (M.state === 'asleep' && ((G.wakeIn -= dt) <= 0 || P.z < mid(26) || P.x < mid(12) || P.x > mid(18))) wake();
-    monsterTick(dt);
-    if (G.mode === 'play') crawlerTick(dt, now);
+    if (guest()) followMonsters(dt);
+    else {
+      const left = players().some((p) => p.z < mid(26) || p.x < mid(12) || p.x > mid(18)); // the first room
+      if (M.state === 'asleep' && ((G.wakeIn -= dt) <= 0 || left)) wake();
+      monsterTick(dt);
+      if (G.mode === 'play') crawlerTick(dt, now);
+    }
     micPlay(dt);
     micReply();
     scaresTick(dt);
@@ -227,9 +331,7 @@ function step(dt) {
       hudTick(dt, G.lock || G.note ? null : nearest());
       captionTick(dt);
       showTouchState();
-      if (gate.state === 'open' && P.z < mid(1) + 0.95) {
-        finish(true);
-      }
+      if (gate.state === 'open') atTheExit();
     } else {
       hideToast();
       showNote(null);
@@ -246,7 +348,7 @@ function step(dt) {
     hear();
   }
   G.hurt = Math.max(0, G.hurt - dt * 0.8);
-  $('hurt').style.opacity = G.mode === 'play' || G.mode === 'dying' ? Math.max(G.hurt, P.hp === 1 ? 0.22 : 0) : 0;
+  $('hurt').style.opacity = G.mode === 'play' || G.mode === 'dying' ? Math.max(G.hurt, P.hp <= 1 ? 0.22 : 0) : 0;
   viewTick(dt, now);
 }
 let last = 0,
@@ -289,4 +391,5 @@ whenFull(() => {
   setTimeout(() => ($('load').hidden = true), 1000);
   $('menu').classList.add('first');
   $('menu').hidden = false;
+  if (invited) openPage('friendpage');
 });

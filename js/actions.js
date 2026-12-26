@@ -3,24 +3,29 @@ import * as THREE from './three.js';
 import { $, clamp, angDiff, calm, touchy } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, M, keys } from './state.js';
+import { F, share, huntsMe, forBoth, captionForBoth } from './team.js';
 import { I, cell, tall } from './map.js';
 import { scene, cam, V } from './world.js';
 import { chests, cabinets, notes, gate, gateBox, gateObj, entry } from './objects.js';
 import { doors, openDoor, shutDoor, unlock, barHere } from './doors.js';
-import { sfx, caption } from './sound.js';
+import { sfx as mySfx, caption as myCaption } from './sound.js';
 import { toast, showGoal, showNote } from './hud.js';
 import { makeNoise, wake } from './monster.js';
 import { lightsOut } from './scares.js';
 import { behindTheDoor } from './haunt.js';
 import { director } from './dread.js';
 
+const sfx = forBoth(mySfx),
+  caption = captionForBoth(myCaption);
+
 export function nearest() {
+  if (P.down) return { type: 'call' };
   if (P.hidden) return { type: 'out' };
   let best = null,
     closest = 2.1;
   const fx = -Math.sin(P.yaw),
     fz = -Math.cos(P.yaw);
-  for (const t of [...chests, ...cabinets, ...notes, gate, entry, ...doors]) {
+  for (const t of [...chests, ...cabinets, ...notes, gate, entry, ...doors, ...(F.down ? [F] : [])]) {
     if ((t.type === 'chest' || t.type === 'gate') && t.state !== 'locked') continue;
     const dx = t.x - P.x,
       dz = t.z - P.z,
@@ -39,7 +44,9 @@ export function use() {
   if (P.hidden) return leaveHide();
   const t = nearest();
   if (!t) return;
-  if (t.type === 'chest') openLock(t);
+  if (t.type === 'call') callOut();
+  else if (t.type === 'friend') P.help = P.help || 0.01;
+  else if (t.type === 'chest') openLock(t);
   else if (t.type === 'hide') hide(t);
   else if (t.type === 'door') useDoor(t);
   else if (t.type === 'entry') {
@@ -47,6 +54,7 @@ export function use() {
     toast('No keyhole on this side. He knows how you work');
   } else if (t.type === 'note') {
     t.read = true;
+    share('note', t.i);
     if (notes.every((n) => n.read)) toast('That was the last note. Now you remember all of it', 5);
     sfx.paper();
     showNote(t);
@@ -56,6 +64,7 @@ export function use() {
     toast('Locked. The key is in one of the chests');
   } else {
     gate.state = 'opening';
+    share('gate');
     wake();
     sfx.gate({ x: gate.x, y: 1.5, z: gate.z });
     caption('The gate screams open', gate, true);
@@ -90,9 +99,42 @@ function useDoor(d) {
   makeNoise(d.x, d.z, P.sneak ? soft : loud);
 }
 
+/* You are down, or your friend is */
+let called = 0;
+function callOut() {
+  if (G.time < called && G.time > called - 3) return;
+  called = G.time + 2.5;
+  const p = { x: P.x, y: 0.4, z: P.z };
+  sfx.gasp(p);
+  caption('A call for help', p, true);
+  makeNoise(P.x, P.z, TUNE.noiseGasp);
+}
+export function helpTick(dt) {
+  if (!P.help) return;
+  if (!F.down || P.down || P.moving > 0.6 || Math.hypot(F.x - P.x, F.z - P.z) > 2.4) {
+    P.help = 0;
+    return;
+  }
+  if ((P.help += dt) < TUNE.helpSeconds) return;
+  P.help = 0;
+  F.down = false;
+  F.hp = 1;
+  if (P.bandages) {
+    P.bandages--;
+    F.hp = 2;
+  }
+  share('up', F.hp);
+  sfx.cloth({ x: F.x, y: 0.5, z: F.z });
+  makeNoise(P.x, P.z, 5);
+  toast('Your friend is back on their feet', 2.5);
+  showGoal();
+}
+
 /* Hiding */
 function hide(t) {
-  M.knowsHide = M.state === 'chase' && M.lost < 0.7;
+  if (F.on && F.hidden === t) return toast('Your friend is in there', 1.5);
+  const saw = huntsMe() && M.state === 'chase' && M.lost < 0.7;
+  if (huntsMe()) M.knowsHide = saw;
   P.hidden = t;
   if (P.torch) sfx.douse(); // the hiss gives you away a little
   const hiss = P.torch ? 4 : 0;
@@ -106,7 +148,7 @@ function hide(t) {
   $('slats').hidden = false;
   sfx.door();
   makeNoise(t.x, t.z, 3.5 + hiss);
-  toast(M.knowsHide ? 'It saw you get in!' : 'Hidden. If it comes close, hold your breath', 2.6);
+  toast(saw ? 'It saw you get in!' : 'Hidden. If it comes close, hold your breath', 2.6);
 }
 export function leaveHide(forced) {
   const t = P.hidden;
@@ -125,7 +167,7 @@ export function leaveHide(forced) {
 /* Torch, bandages and stones */
 // Both take a moment, and both can be heard
 export function toggleTorch() {
-  if (P.hidden || G.mode !== 'play' || P.torchAct) return;
+  if (P.hidden || P.down || G.mode !== 'play' || P.torchAct) return;
   if (!P.torch && P.fuel <= 0) return toast('Your torch is empty. Look for oil');
   if (G.scare && !P.torch) {
     sfx.light();
@@ -164,7 +206,7 @@ export function torchTick(dt) {
   }
 }
 export function heal() {
-  if (G.mode !== 'play') return;
+  if (G.mode !== 'play' || P.down) return;
   if (!P.bandages) return toast('You have no bandages', 1.5);
   if (P.hp >= 3) return toast('You are not hurt', 1.5);
   P.bandages--;
@@ -174,22 +216,30 @@ export function heal() {
 }
 const stoneShape = new THREE.IcosahedronGeometry(0.07, 0),
   stoneLook = new THREE.MeshLambertMaterial({ color: 0x9a96a6 });
+// `theirs` is an id your friend gave it. Their stone makes its noise in their game, so here it is silent
+export function addStone(p, v, id, theirs) {
+  const m = new THREE.Mesh(stoneShape, stoneLook);
+  m.position.copy(p);
+  scene.add(m);
+  G.stones.push({ m, v, id, theirs, age: 0, hits: 0 });
+}
+export function removeStone(id) {
+  const s = G.stones.find((k) => k.id === id);
+  if (!s) return;
+  scene.remove(s.m);
+  G.stones.splice(G.stones.indexOf(s), 1);
+}
 export function throwStone() {
-  if (G.mode !== 'play' || G.lock || P.hidden) return;
+  if (G.mode !== 'play' || G.lock || P.hidden || P.down) return;
   if (!P.stones) return toast('You have no stones', 1.5);
   P.stones--;
-  const m = new THREE.Mesh(stoneShape, stoneLook);
-  m.position.copy(cam.position);
-  scene.add(m);
-  G.stones.push({
-    m,
-    v: cam
+  const v = cam
       .getWorldDirection(V())
       .multiplyScalar(11)
       .add(V(0, 2, 0)),
-    age: 0,
-    hits: 0,
-  });
+    id = Math.random();
+  addStone(cam.position, v, id);
+  share('stone', cam.position.toArray(), v.toArray(), id);
   sfx.throw();
 }
 export function stonesTick(dt) {
@@ -222,7 +272,8 @@ export function stonesTick(dt) {
         s.v.z *= 0.5;
       }
     }
-    if (s.rest && s.age > 1 && Math.hypot(p.x - P.x, p.z - P.z) < 0.8 && !P.hidden) {
+    if (s.rest && s.age > 1 && Math.hypot(p.x - P.x, p.z - P.z) < 0.8 && !P.hidden && !P.down) {
+      if (s.id) share('took', s.id);
       scene.remove(s.m);
       G.stones.splice(G.stones.indexOf(s), 1);
       P.stones++;
@@ -231,7 +282,7 @@ export function stonesTick(dt) {
   }
 }
 function land(s) {
-  if (s.hits++) return;
+  if (s.hits++ || s.theirs) return;
   const p = s.m.position,
     mine = G.noise;
   sfx.stone({ x: p.x, y: p.y, z: p.z });
@@ -306,8 +357,8 @@ export function setPin() {
       makeNoise(c.x, c.z, 5);
       toast('The lock is open', 1.8);
     } else if (c.pins === 3) {
-      c.state = 'opening';
-      c.padlock.visible = false;
+      openChest(c);
+      share('chest', chests.indexOf(c));
       closeLock();
       sfx.creak({ x: c.x, y: 0.5, z: c.z });
       caption('The lid creaks loudly', null, true);
@@ -321,6 +372,11 @@ export function setPin() {
     if (c.easy) toast('Too early. Wait for the bright click', 2);
   }
 }
+export function openChest(c, theirs = false) {
+  Object.assign(c, { state: 'opening', theirs });
+  c.padlock.visible = false;
+  if (theirs && G.lock?.c === c) closeLock();
+}
 export function chestTick(c, dt) {
   if (c.state !== 'opening') return;
   c.t += dt;
@@ -332,8 +388,20 @@ export function chestTick(c, dt) {
   if (k < 1) return;
   c.state = 'open';
   P.opened++;
+  if (c.easy) G.wakeIn = 4.5;
   const l = c.loot,
     got = [];
+  if (l.key) G.finder = c.theirs ? F : P;
+  if (c.theirs) {
+    // the one who picks the lock keeps what is inside. The key counts for both of you
+    if (l.key) {
+      P.key = true;
+      sfx.key();
+      toast('Your friend found the gate key!', 4);
+      lightsOut();
+    }
+    return showGoal();
+  }
   if (l.key) {
     P.key = true;
     got.push('the gate key');
@@ -353,7 +421,6 @@ export function chestTick(c, dt) {
   l.key ? sfx.key() : sfx.loot();
   toast(`You found ${got.join(' and ')}${l.key ? '!' : ''}`, 4);
   showGoal();
-  if (c.easy) G.wakeIn = 4.5;
   if (l.key) lightsOut();
 }
 export function gateTick(dt) {

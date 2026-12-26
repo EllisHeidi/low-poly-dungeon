@@ -21,6 +21,8 @@ export const G = {
   glow: 0,
   hand: false,
   breath: null, // used by the story scenes
+  away: false, // the menu is open, but the game goes on because your friend is still in there
+  finder: null, // who took the key
 };
 export const P = { x: 0, z: 0, yaw: 0, pitch: 0, y: 1.6 }; // the player
 export const M = { x: 0, z: 0, yaw: 0, speed: 0, gait: 0 }; // the monster

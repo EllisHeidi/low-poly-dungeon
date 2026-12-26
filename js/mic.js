@@ -1,5 +1,5 @@
 // The real microphone. Off until you turn it on. It only measures how loud it is, many times a second.
-// Nothing is recorded, stored or sent anywhere.
+// Nothing is recorded or stored. It is only sent anywhere if you turn on the voice chat (js/coop.js).
 import { $, clamp } from './util.js';
 import { TUNE } from './config.js';
 import { G, P } from './state.js';
@@ -21,6 +21,10 @@ let stream = null,
 export const micOn = () => !!stream;
 export const micLevel = () => level;
 export const voiceWord = () => (level < 0.12 ? 'Silent' : level < 0.6 ? 'Whispering' : level < 1.5 ? 'Talking' : 'Shouting');
+// the voice chat uses the same microphone
+export const mic = { changed: () => {} };
+export const micStream = () => stream;
+export const mute = (on) => stream?.getAudioTracks().forEach((t) => (t.enabled = !on));
 const sensitivity = () => +$('micsense').value / 100;
 const say = (text) => {
   $('micmsg').textContent = text;
@@ -77,6 +81,7 @@ export async function startMic(device) {
   $('micbox').hidden = false;
   say('It is listening. Talk, and watch the bar.');
   listDevices();
+  mic.changed();
 }
 // The browser may pick the wrong one, like a webcam across the room
 async function listDevices() {
@@ -109,6 +114,7 @@ export function stopMic() {
   $('mic').checked = false;
   $('micbox').hidden = true;
   say('Off. Nothing is listening except the monster.');
+  mic.changed();
 }
 export function calibrate() {
   if (!stream) return;

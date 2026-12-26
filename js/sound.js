@@ -486,7 +486,7 @@ export const sfx = {
     play('sniff', { pos: p, gain: 1.1, rate: 1.05 });
     play('sniff', { pos: p, gain: 0.9, rate: 1.2, delay: 0.5 });
   },
-  gasp: () => play('gasp', { gain: 1 }),
+  gasp: (p) => play('gasp', { pos: p, gain: 1 }),
   inhale: () => play('sniff', { gain: 0.3, rate: 1.15, echo: 0.1 }),
   drip: (p) => play('drip', { pos: p, gain: 1.2, wobble: 0.2 }),
   chains: (p) => {
@@ -507,7 +507,7 @@ export const sfx = {
     play('scrape', { gain: 0.9, rate: 0.55, delay: 0.1 });
   },
   creak: (p) => [0, 0.42, 0.85].forEach((d, k) => play('creak', { pos: p, gain: 1.3, rate: 0.62 + k * 0.06, delay: d })),
-  door: () => play('door', { gain: 0.7 }),
+  door: (p) => play('door', { pos: p, gain: 0.7 }),
   slam: (p) => play('slam', { pos: p, gain: 1.05 }),
   gate: (p) => {
     play('gate', { pos: p, gain: 1.6, rate: 0.8 });
@@ -516,9 +516,9 @@ export const sfx = {
   },
   stone: (p) => play('stone', { pos: p, gain: 1.4 }),
   throw: () => play('cloth', { gain: 0.4, rate: 1.5 }),
-  light: () => play('match', { gain: 0.5, echo: 0.2 }),
-  douse: () => play('torchOut', { gain: 0.65, echo: 0.3 }),
-  whoomp: () => play('torchOn', { gain: 0.45, echo: 0.3 }),
+  light: (p) => play('match', { pos: p, gain: 0.5, echo: 0.2 }),
+  douse: (p) => play('torchOut', { pos: p, gain: 0.65, echo: 0.3 }),
+  whoomp: (p) => play('torchOn', { pos: p, gain: 0.45, echo: 0.3 }),
   splash: () => play('wade', { gain: 0.3, rate: 1.2, wobble: 0.15 }),
   wade: (g, p) => play('wade', { pos: p, gain: g * 0.6, rate: p ? 0.8 : 1, wobble: 0.12 }),
   doorOpen: (p, soft) => play('doorOpen', { pos: p, gain: soft ? 0.4 : 1.15, rate: soft ? 0.75 : 1 }),
@@ -539,7 +539,7 @@ export const sfx = {
   scuttle: (p) => play('skitter', { pos: p, gain: 1.1, wobble: 0.15 }),
   shriek: (p) => play('shriek', { pos: p, gain: 2 }),
   snuff: (p) => play('hiss', { pos: p, gain: 0.35, rate: 0.8 }),
-  cloth: () => play('cloth', { gain: 0.6 }),
+  cloth: (p) => play('cloth', { pos: p, gain: 0.6 }),
   paper: () => play('paper', { gain: 0.7 }),
   loot: () => {
     play('loot', { gain: 0.6 });
@@ -601,6 +601,7 @@ export const sfx = {
     play('pin', { pos: p, gain: 0.4, rate: 0.8, from: 0.1, delay: 0.43 });
   },
   dash: (p) => play('step', { pos: p, gain: 0.7, rate: 1.05 }),
+  mate: (p, g) => play('step', { pos: p, gain: g }), // your friend walking
   toll: (p) => bell(p, 2.2),
   rasp: (p) => play('gasp', { pos: p, gain: 1.3, rate: 0.6 }),
   claw: (p, g = 1) => play('claw', { pos: p, gain: g, wobble: 0.12 }),
@@ -638,6 +639,43 @@ export const sfx = {
   dread: () => play('dread', { gain: 0.75 }),
 };
 
+// Your friend's real voice, from the place where they stand
+export function voiceFrom(stream) {
+  if (!AC) return null;
+  // some browsers only play a voice through this if an audio element has it too
+  const tag = new Audio();
+  tag.srcObject = stream;
+  tag.muted = true;
+  tag.play().catch(() => {});
+  const source = AC.createMediaStreamSource(stream),
+    gain = AC.createGain(),
+    dull = AC.createBiquadFilter(),
+    echo = AC.createGain(),
+    place = panner({ x: 0, y: 1.6, z: 0 });
+  gain.gain.value = 0;
+  place.rolloffFactor = 0.6; // a voice carries further than a footstep
+  dull.type = 'lowpass';
+  echo.gain.value = 0.5;
+  source.connect(gain).connect(dull).connect(place).connect(world);
+  dull.connect(echo).connect(wet);
+  return {
+    // far: 0 = beside you, 1 = too far to hear
+    move(p, far, blocked) {
+      const t = AC.currentTime;
+      place.positionX.setTargetAtTime(p.x, t, 0.05);
+      place.positionY.setTargetAtTime(p.down ? 0.4 : 1.6, t, 0.05);
+      place.positionZ.setTargetAtTime(p.z, t, 0.05);
+      gain.gain.setTargetAtTime(2.6 * (1 - far * far), t, 0.12);
+      dull.frequency.setTargetAtTime(p.hidden ? 700 : blocked ? 900 : 12000 - far * 7000, t, 0.12);
+    },
+    stop() {
+      source.disconnect();
+      place.disconnect();
+      echo.disconnect();
+      tag.srcObject = null;
+    },
+  };
+}
 export function hear() {
   // each frame: move your ears and the monster's breathing
   if (!AC) return;

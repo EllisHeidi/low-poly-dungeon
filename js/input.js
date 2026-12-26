@@ -3,6 +3,7 @@ import { $, clamp, angDiff, touchy } from './util.js';
 import { G, P, keys, stick } from './state.js';
 import { use, toggleTorch, heal, throwStone, closeLock, turnPick, setPin } from './actions.js';
 import { toast } from './hud.js';
+import { toggleMute } from './coop.js';
 
 const view = $('view');
 export const settings = { speed: 1 };
@@ -30,7 +31,7 @@ export const letGo = () => {
 };
 
 function turn(dx, dy, s) {
-  if (G.mode !== 'play') return;
+  if (G.mode !== 'play' || G.away) return;
   if (G.lock) return turnPick(dx * 0.16);
   s *= settings.speed;
   P.yaw -= dx * s;
@@ -44,12 +45,12 @@ function turn(dx, dy, s) {
 export function listenForInput(pause) {
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) dragLook = false;
-    else if (G.mode === 'play' && !dragLook) pause();
+    else if (G.mode === 'play' && !G.away && !dragLook) pause();
   });
   document.addEventListener('pointerlockerror', useDrag);
   addEventListener('blur', letGo);
   addEventListener('keydown', (e) => {
-    if (G.mode !== 'play' || e.target.tagName === 'INPUT') return;
+    if (G.mode !== 'play' || G.away || e.target.tagName === 'INPUT') return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys[e.code] = true;
@@ -58,7 +59,8 @@ export function listenForInput(pause) {
     else if (k === 'f') toggleTorch();
     else if (k === 'g') throwStone();
     else if (k === 'h') heal();
-    else if (k === 'c' && !e.ctrlKey && !P.hidden) {
+    else if (k === 'v') toggleMute();
+    else if (k === 'c' && !e.ctrlKey && !P.hidden && !P.down) {
       P.sneak = !P.sneak;
       toast(P.sneak ? 'Sneaking' : 'Standing', 1);
     } else if (k === 'p' || k === 'escape') pause();
@@ -69,7 +71,7 @@ export function listenForInput(pause) {
       turn(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200), dragLook ? 0.004 : 0.0021);
   });
   view.addEventListener('mousedown', (e) => {
-    if (G.mode !== 'play' || touchy) return;
+    if (G.mode !== 'play' || G.away || touchy) return;
     held = true;
     if (!document.pointerLockElement) captureMouse();
     else if (e.button === 0) G.lock ? setPin() : throwStone();
@@ -131,11 +133,16 @@ function touchButtons() {
       },
     ],
     ['Heal', heal],
+    ['Mute', toggleMute],
   ];
   $('touch').hidden = false;
   list.forEach(([name, act]) => {
     const b = document.createElement('button');
     b.textContent = name;
+    if (name === 'Mute') {
+      b.id = 'mutebutton';
+      b.hidden = true; // only there while your friend can hear you
+    }
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (G.lock && name !== 'Use') closeLock();

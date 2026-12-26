@@ -1,0 +1,423 @@
+// Playing with a friend. PeerJS introduces the two browsers to each other with a short code. After that the games
+// talk directly. The host's game moves the monsters; both games tell each other about everything the players do.
+import { $, clamp, angDiff, dist } from './util.js';
+import { TUNE } from './config.js';
+import { G, P, M } from './state.js';
+import { S, I, cell, mid, tall, field, freeNear, clearLine } from './map.js';
+import { V } from './world.js';
+import { F, link, share, guest, resetFriend } from './team.js';
+import { chests, cabinets, notes, gate } from './objects.js';
+import { doors, doorMoved, unlock } from './doors.js';
+import { sfx, caption, voiceFrom } from './sound.js';
+import { toast, showGoal } from './hud.js';
+import { makeNoise, wake, gasped, struck, giveUp } from './monster.js';
+import { C, bitten } from './crawler.js';
+import { openChest, closeLock, addStone, removeStone } from './actions.js';
+import { mic, micOn, micStream, mute, startMic } from './mic.js';
+
+const VERSION = 1, // both players need the same one. Raise it when the messages below change
+  NAME = 'low-poly-dungeon-',
+  LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ', // no I, L or O, which look like numbers
+  SITE = 'https://low-poly-dungeon.vercel.app/',
+  framed = window.top !== window;
+let peer = null,
+  line = null, // the connection for the game
+  call = null, // your voice, going out
+  voice = null, // your friend's voice, coming in
+  muted = false,
+  heard = 0,
+  tries = 0,
+  game = {}; // what main.js wants to know about
+
+const say = (text, wrong) => {
+  $('teammsg').textContent = text;
+  $('teammsg').classList.toggle('warn', !!wrong);
+};
+const WHY = {
+  'peer-unavailable': 'There is no game with that code. Check the letters, and ask your friend to keep their page open.',
+  network: 'Could not reach the service that connects you. Check your internet and try again.',
+  'server-error': 'The service that connects you is not answering. Try again in a minute.',
+  'socket-error': 'The service that connects you is not answering. Try again in a minute.',
+  'browser-incompatible': 'This browser cannot connect two players. Try Chrome, Edge, Firefox or Safari.',
+};
+
+/* ---------- Finding each other ---------- */
+let library = null;
+const loadLibrary = () =>
+  (library ??= new Promise((done, fail) => {
+    const s = document.createElement('script');
+    s.src = 'js/lib/peerjs.min.js';
+    s.onload = done;
+    s.onerror = () => {
+      library = null;
+      fail();
+    };
+    document.head.append(s);
+  }));
+async function open(id) {
+  leave();
+  say('Connecting...');
+  try {
+    await loadLibrary();
+  } catch (e) {
+    say('Could not load. Check your internet and try again.', true);
+    return null;
+  }
+  const mine = (peer = new window.Peer(id, window.dungeonServer)); // dungeonServer is only used by the tests
+  mine.on('error', (e) => {
+    if (peer !== mine) return;
+    if (e.type === 'unavailable-id' && tries++ < 4) return host(); // somebody already has this code
+    if (F.on) return; // the two games are already talking, so this does not matter
+    leave();
+    say(
+      framed && e.type !== 'peer-unavailable'
+        ? 'Playing together does not work in this preview. Open the real page: ' + SITE
+        : (WHY[e.type] ?? 'That did not work. Try again.'),
+      true,
+    );
+  });
+  mine.on('disconnected', () => {
+    // only needed for the voice chat from now on
+    if (peer === mine && F.on) setTimeout(() => peer === mine && !mine.destroyed && mine.disconnected && mine.reconnect(), 3000);
+  });
+  mine.on('call', (c) => {
+    if (c.peer !== line?.peer) return c.close();
+    c.on('stream', hearFriend);
+    c.on('close', silence);
+    c.answer();
+  });
+  return mine;
+}
+async function host() {
+  const code = Array.from({ length: 5 }, () => LETTERS[(Math.random() * LETTERS.length) | 0]).join(''),
+    mine = await open(NAME + code);
+  if (!mine) return;
+  mine.on('open', () => {
+    tries = 0;
+    $('code').textContent = code;
+    $('codebox').hidden = false;
+    $('meet').hidden = true;
+    $('invite').hidden = framed;
+    say('Send this code to your friend, and keep this page open.');
+  });
+  mine.on('connection', (c) => {
+    if (line) return c.on('open', () => c.close()); // two players at most
+    use(c, 'host');
+  });
+}
+async function join() {
+  const code = $('joincode')
+    .value.toUpperCase()
+    .replace(/[^A-Z]/g, '');
+  if (code.length !== 5) return say('A code has five letters.', true);
+  const mine = await open();
+  if (!mine) return;
+  mine.on('open', () => {
+    say('Looking for your friend...');
+    use(mine.connect(NAME + code, { reliable: true, serialization: 'json' }), 'guest');
+    const trying = line;
+    setTimeout(() => {
+      if (line !== trying || F.on) return;
+      leave();
+      say('Your networks would not connect to each other. Try another network, such as a phone hotspot.', true);
+    }, 25000);
+  });
+}
+function use(c, role) {
+  line = c;
+  c.on('open', () => {
+    heard = performance.now();
+    c.send(['hello', VERSION]);
+  });
+  c.on('data', (m) => {
+    if (line !== c || !Array.isArray(m)) return;
+    heard = performance.now();
+    if (m[0] === 'hello') return met(m[1], role);
+    if (!F.on || !Object.hasOwn(HEAR, m[0])) return;
+    try {
+      HEAR[m[0]](...m.slice(1));
+    } catch (e) {
+      console.warn('A message from your friend did not work', m[0], e);
+    }
+  });
+  c.on('close', () => line === c && lost());
+}
+function met(version, role) {
+  if (version !== VERSION) {
+    setTimeout(leave, 300);
+    return say('You two have different versions of the game. Refresh the page on both sides.', true);
+  }
+  link.role = role;
+  link.send = (m) => line?.open && line.send(m);
+  resetFriend();
+  F.on = true;
+  $('codebox').hidden = $('meet').hidden = true;
+  $('teamgo').hidden = role === 'guest';
+  say(role === 'host' ? 'Your friend is here. Start when you are both ready.' : 'You found your friend. They start the game.');
+  talk();
+}
+// Closes everything. Also used before you try again
+export function leave() {
+  const old = peer;
+  peer = line = null;
+  F.on = false;
+  link.role = null;
+  link.send = () => {};
+  hangUp();
+  silence();
+  old?.destroy();
+  $('codebox').hidden = $('teamgo').hidden = true;
+  $('meet').hidden = false;
+  showVoice();
+  say('');
+}
+function lost() {
+  const wasGuest = guest(),
+    playing = F.on;
+  leave();
+  say(playing ? 'Your friend is gone.' : 'That game already has two players, or it was just closed.', true);
+  if (!playing) return;
+  if (wasGuest) {
+    // from now on this game moves the monsters
+    if (M.state !== 'asleep') Object.assign(M, { state: 'roam', goal: null, path: null, wait: 2, stun: 0 });
+    Object.assign(C, { state: 'still', goal: null, path: null, rest: 3 });
+  }
+  G.finder = null;
+  game.lost();
+}
+
+/* ---------- What the other game tells this one ---------- */
+const place = (p) => p && { x: +p.x, y: p.y === undefined ? undefined : +p.y, z: +p.z };
+const HEAR = {
+  hi() {},
+  start: (plan) => guest() && game.start(plan),
+  // where they are, about 15 times a second
+  me(x, z, yaw, pitch, moving, flags, hiding, sweat, hp) {
+    const was = { hidden: F.hidden, torch: F.torch, down: F.down },
+      spot = { x: F.x, y: 1.2, z: F.z };
+    F.goal = { x, z, yaw, pitch };
+    F.moving = moving;
+    [F.torch, F.sneak, F.holding, F.down, F.out, F.wading] = [1, 2, 4, 8, 16, 32].map((n) => !!(flags & n));
+    F.hidden = cabinets[hiding] ?? null;
+    F.sweat = sweat;
+    F.hp = hp;
+    if (G.mode !== 'play') return;
+    if (F.hidden && !was.hidden && !guest() && M.prey === 1) M.knowsHide = M.state === 'chase' && M.lost < 0.7;
+    if (!!F.hidden !== !!was.hidden) sfx.door(spot);
+    else if (F.torch !== was.torch) F.torch ? sfx.whoomp(spot) : sfx.douse(spot);
+    if (F.down !== was.down) {
+      showGoal();
+      if (F.down) {
+        toast('Your friend is down! Find them', 4);
+        closeLock();
+      }
+    }
+  },
+  // where the monsters are, from the host
+  them(m, c) {
+    if (!guest()) return;
+    [M.tx, M.tz, M.tyaw, M.speed, M.state, M.lost, M.stun, M.prey] = m;
+    [C.tx, C.tz, C.tyaw, C.speed, C.state] = c;
+  },
+  noise: (x, z, radius) => !guest() && G.mode === 'play' && makeNoise(+x, +z, +radius, F),
+  gasp: () => !guest() && G.mode === 'play' && gasped(F),
+  wake: () => !guest() && wake(),
+  struck: () => guest() && G.mode === 'play' && struck(),
+  bitten: () => guest() && G.mode === 'play' && !P.down && bitten(),
+  over: () => G.mode === 'play' && giveUp(),
+  won: () => G.mode === 'play' && game.won(),
+  up(hp) {
+    if (!P.down) return;
+    Object.assign(P, { down: false, hp: clamp(hp, 1, 3) });
+    sfx.cloth();
+    toast(P.fuel > 0 ? 'You are up again. Light your torch' : 'You are up again', 3);
+    showGoal();
+  },
+  sound(name, ...args) {
+    if (G.mode === 'play' && Object.hasOwn(sfx, name))
+      sfx[name](...args.map((a) => (a && typeof a === 'object' ? place(a) : (a ?? undefined))));
+  },
+  caption(text, pos, important) {
+    if (G.mode === 'play' && (important || !pos || dist(pos, P) < 20)) caption(String(text), place(pos), important);
+  },
+  toast: (text, seconds) => G.mode === 'play' && toast(String(text), seconds),
+  door: doorMoved,
+  unlock(i) {
+    if (G.lock?.c === doors[i]) closeLock();
+    unlock(doors[i], true);
+  },
+  chest: (i) => chests[i].state === 'locked' && openChest(chests[i], true),
+  gate() {
+    if (gate.state !== 'locked') return;
+    gate.state = 'opening';
+    toast('Your friend is opening the gate!', 4);
+    showGoal();
+  },
+  note(i) {
+    notes[i].read = true;
+  },
+  stone: (p, v, id) => addStone(V(...p), V(...v), id, true),
+  took: removeStone,
+};
+
+/* ---------- Every moment of the game ---------- */
+let wait = 0,
+  measure = 0,
+  far = 0;
+const slide = (o, x, z, yaw, k) => {
+  // a big jump is not walked, it is just there
+  if (Math.hypot(x - o.x, z - o.z) > 4) k = 1;
+  o.x += (x - o.x) * k;
+  o.z += (z - o.z) * k;
+  o.yaw += angDiff(yaw, o.yaw) * k;
+};
+export function teamTick(dt) {
+  if (!F.on) return;
+  if ((wait -= dt) <= 0) {
+    wait = 1 / 15;
+    const flags = [P.torch, P.sneak, P.holding, P.down, P.out, P.wading].reduce((sum, on, i) => sum + (on ? 2 ** i : 0), 0),
+      n = (v) => Math.round(v * 1000) / 1000;
+    share('me', n(P.x), n(P.z), n(P.yaw), n(P.pitch), n(P.moving), flags, cabinets.indexOf(P.hidden), n(P.sweat), P.hp);
+    if (!guest())
+      share(
+        'them',
+        [n(M.x), n(M.z), n(M.yaw), n(M.speed), M.state, n(M.lost), n(M.stun), M.prey],
+        [n(C.x), n(C.z), n(C.yaw), n(C.speed), C.state],
+      );
+  }
+  if (F.goal) {
+    slide(F, F.goal.x, F.goal.z, F.goal.yaw, Math.min(1, dt * 12));
+    F.pitch += (F.goal.pitch - F.pitch) * Math.min(1, dt * 12);
+  }
+  // their steps
+  const before = Math.floor(F.bob);
+  if (!F.hidden && !F.down && F.moving > 0.4) F.bob += (F.moving * dt) / (F.moving > 3.4 ? 1.15 : F.sneak ? 0.6 : 0.78);
+  if (Math.floor(F.bob) !== before) {
+    const p = { x: F.x, y: 0.1, z: F.z };
+    sfx.mate(p, F.sneak ? 0.15 : F.moving > 3.4 ? 1 : 0.55);
+    if (F.wading) sfx.wade(F.sneak ? 0.4 : 1, p);
+  }
+  // their voice fades with the distance you would have to walk, not through solid rock
+  if (voice) {
+    if ((measure -= dt) <= 0) {
+      measure = 0.2;
+      const a = freeNear(P.x, P.z),
+        b = freeNear(F.x, F.z),
+        squares = field(cell(a.x), cell(a.z))[I(cell(b.x), cell(b.z))],
+        straight = dist(P, F),
+        metres = squares < 0 ? straight * 2 : squares < 3 ? straight : Math.max(straight, squares * S);
+      far = clamp((metres - 2) / (TUNE.voiceFar - 2), 0, 1);
+    }
+    voice.move(F, far, !clearLine(P.x, P.z, F.x, F.z, tall));
+  }
+}
+// The guest's monsters: they slide to where the host says they are
+export function followMonsters(dt) {
+  for (const [o, pace] of [
+    [M, 2.3],
+    [C, 4.2],
+  ]) {
+    if (o.tx === undefined) continue;
+    slide(o, o.tx, o.tz, o.tyaw, Math.min(1, dt * 12));
+    o.gait += o.speed * dt * pace;
+  }
+}
+export const forgetMonsters = () => {
+  M.tx = C.tx = undefined;
+};
+// The guest starts one step to the side
+export const besideHost = () => (P.x = mid(15) + 1.1);
+
+/* ---------- The voice chat ---------- */
+function hearFriend(stream) {
+  silence();
+  voice = voiceFrom(stream);
+  measure = 0;
+}
+function silence() {
+  voice?.stop();
+  voice = null;
+}
+function hangUp() {
+  call?.close();
+  call = null;
+}
+// Your voice only goes to your friend while the box is ticked, the microphone is on and somebody has joined
+function talk() {
+  hangUp();
+  if (F.on && $('talk').checked && micOn() && peer && !peer.disconnected) {
+    call = peer.call(line.peer, micStream());
+    mute(muted);
+  }
+  showVoice();
+}
+const talking = () => !!call && micOn();
+function showVoice() {
+  $('live').hidden = !talking();
+  $('live').textContent = muted ? 'Muted' : 'Your friend can hear you';
+  $('live').classList.toggle('off', muted);
+  const b = $('mutebutton');
+  if (b) {
+    b.hidden = !talking();
+    b.classList.toggle('on', muted);
+  }
+}
+export function toggleMute() {
+  if (!talking()) return;
+  muted = !muted;
+  mute(muted);
+  showVoice();
+  toast(muted ? 'Muted. Your friend and the monsters cannot hear your voice' : 'Your friend can hear you again', 2);
+}
+
+/* ---------- Buttons ---------- */
+export function setUpTeam(callbacks) {
+  game = callbacks;
+  $('host').onclick = () => {
+    game.sound();
+    host();
+  };
+  $('join').onclick = () => {
+    game.sound();
+    join();
+  };
+  $('joincode').addEventListener('keydown', (e) => e.key === 'Enter' && $('join').click());
+  $('teamgo').onclick = () => F.on && game.begin();
+  $('teamback').onclick = () => {
+    leave();
+    game.home();
+  };
+  $('invite').onclick = async () => {
+    const address = `${location.origin}${location.pathname}?join=${$('code').textContent}`;
+    try {
+      await navigator.clipboard.writeText(address);
+      say('Copied. Paste it in a message to your friend.');
+    } catch (e) {
+      say(address);
+    }
+  };
+  $('talk').onchange = async () => {
+    muted = false;
+    if ($('talk').checked && !micOn()) {
+      say('Your browser will ask for the microphone now.');
+      await startMic();
+      if (!micOn()) {
+        $('talk').checked = false;
+        return say($('micmsg').textContent, true);
+      }
+      say(F.on ? 'Voice chat is on.' : 'Voice chat is on. It starts when your friend is here.');
+    } else talk();
+  };
+  mic.changed = talk;
+  setInterval(() => {
+    if (!F.on) return;
+    share('hi');
+    if (performance.now() - heard > 15000) lost();
+  }, 2000);
+  addEventListener('pagehide', leave);
+  const code = new URLSearchParams(location.search).get('join');
+  if (code) {
+    $('joincode').value = code.slice(0, 5).toUpperCase();
+    return true;
+  }
+}

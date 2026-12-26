@@ -5,7 +5,7 @@
     <title>Low Poly Dungeon</title>
     <meta
       name="claude:search"
-      content="A small first-person horror game set in a dark low-poly dungeon. A one-minute intro film about the lock builder who sealed a prison leads into a stealth escape through eight areas: entrance, storage, prison cells, junction, flooded tunnels, catacombs, ritual chamber and gate. The player sneaks by torchlight, picks locks by ear, opens doors and shortcuts, reads notes, hides in cabinets while holding their breath, finds the gate key and escapes from the Listener, a blind monster whose black eyes turn red when it finds you, that hunts by sound and smells sweat, and from the Crawler, a small creature that bites and screams. An optional microphone lets the monster hear the player's real voice. There are two endings; reading every note unlocks the secret one. Also known as a stealth game, dungeon crawler or browser prototype."
+      content="A small first-person horror game set in a dark low-poly dungeon. A one-minute intro film about the lock builder who sealed a prison leads into a stealth escape through eight areas: entrance, storage, prison cells, junction, flooded tunnels, catacombs, ritual chamber and gate. The player sneaks by torchlight, picks locks by ear, opens doors and shortcuts, reads notes, hides in cabinets while holding their breath, finds the gate key and escapes from the Listener, a blind monster whose black eyes turn red when it finds you, that hunts by sound and smells sweat, and from the Crawler, a small creature that bites and screams. Two players can escape together online with a join code and proximity voice chat. An optional microphone lets the monster hear the player's real voice. There are two endings; reading every note unlocks the secret one. Also known as a stealth game, dungeon crawler or browser prototype."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="stylesheet" href="css/fonts.css" />
@@ -75,6 +75,7 @@
             <b>Your voice: <span id="voiceword"></span></b><span class="track"><i id="voicebar"></i></span>
           </div>
         </div>
+        <div id="live" hidden></div>
         <div id="stats"></div>
       </div>
       <div id="touch" hidden></div>
@@ -151,6 +152,15 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l18 10L4 22z" /></svg><span>Play</span>
             </button>
           </div>
+          <div class="choice" id="friendchoice">
+            <button id="friend">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M7 2l4 3v4L7 12 3 9V5zM17 2l4 3v4l-4 3-4-3V5zM0 22v-5l4-4h6l1.500 2v7zM12.500 22v-7l1.500-2h6l4 4v5z"
+                /></svg
+              ><span>With a Friend</span>
+            </button>
+          </div>
           <div class="choice">
             <button id="settings">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -203,12 +213,48 @@
           </div>
           <p id="micmsg" role="status">Off. Nothing is listening except the monster.</p>
           <p class="small">
-            The microphone is optional. The game only measures how loud you are, inside your own browser. It never records, stores
-            or sends your voice. A whisper is quieter than talking, and a shout carries far. Without headphones it works less
-            well, because it hears the game too.
+            The microphone is optional. The game only measures how loud you are, inside your own browser. It never records or
+            stores your voice, and only sends it to a friend if you turn on the voice chat. A whisper is quieter than talking, and
+            a shout carries far. Without headphones it works less well, because it hears the game too.
           </p>
           <button class="back" id="again">Watch the intro</button>
           <button class="back">Back</button>
+        </section>
+        <section id="friendpage" hidden>
+          <h2>Play with a friend</h2>
+          <p>
+            Two players, each on their own computer or phone, in the same dungeon. You escape together, and it hunts you both. If
+            one of you goes down, the other can help them up.
+          </p>
+          <div id="meet">
+            <button class="back" id="host">Get a code</button>
+            <p class="or">or type the code your friend sent you</p>
+            <div id="joinrow">
+              <input
+                id="joincode"
+                maxlength="5"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                aria-label="Your friend's code"
+                placeholder="ABCDE"
+              />
+              <button class="back" id="join">Join</button>
+            </div>
+          </div>
+          <div id="codebox" hidden>
+            <p id="code"></p>
+            <button class="back" id="invite">Copy a link for your friend</button>
+          </div>
+          <p id="teammsg" role="status"></p>
+          <button class="back" id="teamgo" hidden>Go down together</button>
+          <label class="opt"><input type="checkbox" id="talk" /> Voice chat: let my friend hear my real voice</label>
+          <p class="small">
+            You hear each other louder up close, and dull through walls. <b>The monsters hear you talk too.</b> Wear headphones,
+            and press V to mute yourself. Your voice goes to your friend and is never recorded. The two games connect to each
+            other directly, so your friend's computer can see your internet address. Only play with people you know.
+          </p>
+          <button class="back" id="teamback">Back</button>
         </section>
         <section id="installpage" hidden>
           <h2>Put it on your phone</h2>
@@ -240,11 +286,13 @@
             <dd>Hold your breath while you hide</dd>
             <dt>H</dt>
             <dd>Use a bandage</dd>
+            <dt>V</dt>
+            <dd>Mute yourself, when you play with a friend and use voice chat</dd>
             <dt>Esc</dt>
             <dd>Pause</dd>
           </dl>
           <p id="credits">
-            Sounds are free CC0 recordings by Kenney and by OpenGameArt and Freesound authors. Made with three.js.
+            Sounds are free CC0 recordings by Kenney and by OpenGameArt and Freesound authors. Made with three.js and PeerJS.
           </p>
           <button class="back">Back</button>
         </section>

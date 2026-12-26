@@ -3,6 +3,7 @@
 import { rnd, pickOne, clamp, dist, angDiff } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, M } from './state.js';
+import { huntsMe } from './team.js';
 import { ROOMS, mid, solid, tall, I, W, H, clearLine, safeAt } from './map.js';
 import { HAUNT_SMALL, HAUNT_BIG } from './haunt.js';
 import { sfx, caption, background } from './sound.js';
@@ -278,7 +279,7 @@ function pickFrom(list) {
 }
 /* Waves of fear */
 function waveTick(dt) {
-  const hunting = M.state === 'chase' || M.state === 'sniff' || M.state === 'lurk' || M.state === 'stalk';
+  const hunting = huntsMe() && ['chase', 'sniff', 'lurk', 'stalk'].includes(M.state);
   if (G.lock?.c.easy || G.scare) return;
   if (inChapel()) {
     // nothing happens in here. That is the whole point of it
@@ -318,7 +319,7 @@ export function dreadTick(dt) {
   }
   G.silence = Math.max(0, G.silence - dt);
   const near = M.state === 'asleep' || inChapel() ? 0 : clamp(1.2 - dist(M, P) / 14, 0, 1),
-    hunted = M.state === 'chase' || M.state === 'sniff',
+    hunted = huntsMe() && (M.state === 'chase' || M.state === 'sniff'),
     want = clamp(
       near * 0.7 +
         { quiet: 0.05, relief: 0, build: 0.35, peak: 0.55 }[D.phase] +
@@ -329,7 +330,7 @@ export function dreadTick(dt) {
     );
   D.tension += (want - D.tension) * Math.min(1, dt * (want > D.tension ? 0.5 : 0.2));
   // when it is really after you, every other sound stops
-  const silent = G.silence > 0 || hunted || M.state === 'lurk' || !!G.scare;
+  const silent = G.silence > 0 || hunted || (huntsMe() && M.state === 'lurk') || !!G.scare;
   background(D.tension, silent, inChapel());
   if (!silent && !inChapel()) noiseTick(dt);
   const fear = hunted ? 1 : clamp(near * 0.9 + (G.silence > 0 ? 0.35 : 0), 0, 0.9);

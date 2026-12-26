@@ -7,6 +7,7 @@ import { cam, torchLight, hand, flame, warmLights, coldLights, skyLight, gateLig
 import { beast, J, poseBeast, openEyes } from './beast.js';
 import { waterTick } from './water.js';
 import { drawCrawler } from './crawler.js';
+import { drawFriend } from './friend.js';
 import { drawHaunt } from './haunt.js';
 import { drawScare } from './scares.js';
 
@@ -49,7 +50,7 @@ export function viewTick(dt, t) {
   // the story is filmed with more light. In the game your torch only reaches a few steps
   torchLight.distance += ((film ? 18 : 10) - torchLight.distance) * (film ? 1 : Math.min(1, dt * 0.8));
   torchLight.intensity += (want - torchLight.intensity) * Math.min(1, dt * (dim < 1 ? 25 : 10));
-  hand.visible = film ? G.hand : G.mode !== 'dying' && !P.hidden && !G.lock;
+  hand.visible = film ? G.hand : G.mode !== 'dying' && !P.hidden && !P.down && !G.lock;
   flame.visible = P.torch || film;
   // lighting and dousing: the torch comes down in front of you, shakes, and goes back up
   const act = P.torchAct,
@@ -89,6 +90,7 @@ export function viewTick(dt, t) {
     0xff9440,
   );
   shareLights(coldLights, corridors, film ? cam.position : P, (film ? 4.5 : 1.5) * light, 0x3f9dff);
+  drawFriend(dt, t, G.mode === 'play' || G.mode === 'dying');
   drawCrawler(t, G.mode === 'play' || G.mode === 'dying');
   if (film) {
     drawHaunt(t, false);
@@ -103,7 +105,7 @@ export function viewTick(dt, t) {
     s = G.shake;
   G.shake *= Math.exp(-dt * 5);
   cam.position.set(P.x + rnd(-s, s), P.y + bob + rnd(-s, s), P.z + rnd(-s, s));
-  cam.rotation.set(P.pitch, P.yaw, 0);
+  cam.rotation.set(P.pitch, P.yaw, P.down && G.mode === 'play' ? 0.45 : 0);
   cam.position.x += 0.0013; // never exactly level with a wall edge, which draws as a black patch
   cam.position.z += 0.0017;
   if (P.hidden) {

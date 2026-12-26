@@ -256,17 +256,24 @@ function stand(t, [x, z, f], back, hx, hz, isTall) {
   t.box.x = t.x;
   t.box.z = t.z;
 }
-export function newLayout(choose = pickOne) {
+// `plan` is another game's layout, so that two players get the same dungeon. It gives back its own
+export function newLayout(choose = pickOne, plan) {
+  const places = [],
+    choice = (spots) => {
+      const spot = plan ? spots[plan.places[places.length]] : choose(spots);
+      places.push(spots.indexOf(spot));
+      return spot;
+    };
   for (const t of [...chests, ...cabinets])
     if (t.box) {
       unblock(t.cell, t.box);
       t.box = null;
     }
-  Object.values(CHEST_SPOTS).forEach((spots, i) => stand(chests[i], choose(spots), 0.45, 0.52, 0.36, false));
-  HIDE_SPOTS.forEach((spots, i) => stand(cabinets[i], choose(spots), 0.55, 0.52, 0.36, true));
+  Object.values(CHEST_SPOTS).forEach((spots, i) => stand(chests[i], choice(spots), 0.45, 0.52, 0.36, false));
+  HIDE_SPOTS.forEach((spots, i) => stand(cabinets[i], choice(spots), 0.55, 0.52, 0.36, true));
   resetDoors();
   // the first chest is an easy lesson; the key is never close to the entrance, nor beside the gate
-  const loot = [
+  const loot = plan?.loot ?? [
     { oil: 1, stones: 2 },
     { oil: 1, stones: 2 },
     ...shuffle([
@@ -296,4 +303,5 @@ export function newLayout(choose = pickOne) {
   gateObj.position.y = 0;
   gateBox.off = false;
   solid[I(18, 2)] = 1;
+  return { places, loot };
 }

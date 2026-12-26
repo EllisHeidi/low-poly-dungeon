@@ -2,14 +2,19 @@
 import { rnd, clamp, pickOne, angDiff, calm, dist } from './util.js';
 import { TUNE } from './config.js';
 import { G, P, M } from './state.js';
+import { F, share, guest, players, forBoth, captionForBoth } from './team.js';
 import { S, W, H, I, ROOMS, HUNTED, wading, safeAt, mid, cell, solid, tall, field, route, clearLine, freeNear } from './map.js';
 import { crawlerHears } from './crawler.js';
-import { sfx, caption } from './sound.js';
-import { toast } from './hud.js';
+import { sfx as mySfx, caption as myCaption } from './sound.js';
+import { toast, showGoal } from './hud.js';
 import { leaveHide, closeLock } from './actions.js';
 import { cabinets } from './objects.js';
 import { doorAt, openDoor } from './doors.js';
 
+let T = P; // the player it is after. Alone, that is always you
+const sfx = forBoth(mySfx, () => T),
+  caption = captionForBoth(myCaption, () => T),
+  tell = (text, seconds) => (T === P ? toast(text, seconds) : share('toast', text, seconds));
 const nothing = new Uint8Array(W * H),
   head = () => ({ x: M.x, y: 1.8, z: M.z });
 const room = (n) => ({ x: mid(ROOMS[n].c[0]), z: mid(ROOMS[n].c[1]) });
@@ -20,6 +25,8 @@ const SNEAKY = new Set(['stalk', 'vanish', 'gone', 'return', 'lurk']);
 const quiet = () => SNEAKY.has(M.state);
 export function resetMonster() {
   const start = room(pickOne(['store', 'crypt', 'prison', 'gate']));
+  T = P;
+  M.prey = 0;
   M.mind = pickOne(Object.keys(TUNE.minds));
   Object.assign(M, {
     ...start,
@@ -48,22 +55,27 @@ export function resetMonster() {
     sniffT: 0,
     rest: 0,
     door: 0,
+    full: false,
   });
   Object.assign(G, { hunted: false, scare: null, dark: 0 });
 }
 export function wake() {
+  if (guest()) return share('wake');
   if (M.state !== 'asleep') return;
   M.state = 'roam';
   M.wait = 1;
-  sfx.dread();
+  mySfx.dread();
+  share('sound', 'dread');
   sfx.roar(head(), 2.2);
   caption('A roar far away', M, true);
   toast('Something is awake down here', 3.5);
+  share('toast', 'Something is awake down here', 3.5);
 }
 
 /* A noise spreads along the corridors. If it reaches the monster, it comes to look. */
-export function makeNoise(x, z, radius) {
-  G.noise = Math.max(G.noise, clamp(radius / 24, 0, 1));
+export function makeNoise(x, z, radius, who = P) {
+  if (who === P) G.noise = Math.max(G.noise, clamp(radius / 24, 0, 1));
+  if (guest()) return share('noise', x, z, radius);
   if (safeAt(x, z) && !G.hunted) return; // the chapel keeps your secrets, until you have the key
   crawlerHears(x, z, radius);
   if (G.scare || M.state === 'asleep' || M.state === 'chase' || M.state === 'sniff' || M.stun > 0) return;
@@ -91,55 +103,80 @@ function go(state, goal) {
 
 function found() {
   M.knowsHide = true;
-  toast('It found you!', 2);
+  tell('It found you!', 2);
   strike();
 }
 // You took the key. From now on it knows, and it comes to where you stood.
 export function hunt() {
   G.hunted = true;
+  if (guest()) return;
+  T = G.finder?.down === false ? G.finder : P;
   if (M.state === 'asleep' || steps(M.x, M.z) < 9) {
     // start it far enough away that you have time to move
-    const far = HUNTED.map(room).sort((a, b) => steps(b.x, b.z) - steps(a.x, a.z));
+    const far = HUNTED.map(room).sort((a, b) => closest(b) - closest(a));
     Object.assign(M, far[0]);
   }
   M.aware = M.rest = M.stun = 0;
   M.knowsHide = false;
-  go('check', freeNear(P.x, P.z));
+  go('check', freeNear(T.x, T.z));
 }
-const steps = (x, z) => {
-  const me = freeNear(P.x, P.z),
+const steps = (x, z, who = T) => {
+  const me = freeNear(who.x, who.z),
     it = freeNear(x, z);
   return field(cell(me.x), cell(me.z))[I(cell(it.x), cell(it.z))];
 };
-export function gasped() {
-  sfx.gasp();
-  caption('You gasp for air', null, true);
-  if (M.state === 'sniff') found();
-  else makeNoise(P.x, P.z, TUNE.noiseGasp);
+const closest = (p) => Math.min(...players().map((who) => steps(p.x, p.z, who)));
+export function gasped(who = P) {
+  if (who === P) {
+    mySfx.gasp();
+    myCaption('You gasp for air', null, true);
+    if (guest()) return share('gasp');
+  }
+  if (M.state === 'sniff' && T === who) found();
+  else makeNoise(who.x, who.z, TUNE.noiseGasp, who);
 }
 
 function strike() {
+  sfx.roar(head(), 1.8);
+  M.stun = 2.6;
+  M.aware = 1;
+  M.knowsHide = false;
+  if (T === P) return struck();
+  share('struck');
+  F.hidden = null;
+  F.down = --F.hp <= 0;
+  M.full = F.down;
+  if (F.down && P.down) giveUp();
+}
+// What it does to you, in your own game
+export function struck() {
   if (P.hidden) leaveHide(true);
   if (G.lock) closeLock();
   P.hp--;
   G.hurt = 1;
   G.shake = calm ? 0 : 0.09;
-  sfx.hit();
-  sfx.roar(head(), 1.8);
-  if (P.hp <= 0) {
-    G.mode = 'dying';
-    G.dieTime = 0;
-    sfx.sting();
-    return;
-  }
-  M.stun = 2.6;
-  M.aware = 1;
-  M.knowsHide = false;
-  toast(P.bandages ? 'It got you. Run! H uses a bandage' : 'It got you. Run!', 2.5);
+  mySfx.hit();
+  if (P.hp > 0) return toast(P.bandages ? 'It got you. Run! H uses a bandage' : 'It got you. Run!', 2.5);
+  if (F.on && !F.down) return fall();
+  giveUp();
+  share('over');
+}
+export function giveUp() {
+  G.mode = 'dying';
+  G.dieTime = 0;
+  mySfx.sting();
+}
+// With a friend you are not dead yet: you lie there until they help you up
+function fall() {
+  Object.assign(P, { hp: 0, down: true, torch: false, torchAct: null, help: 0, sneak: false });
+  M.full = true;
+  mySfx.sting();
+  showGoal();
+  toast('You are down. Your friend can still help you up', 5);
 }
 
 // It rang the bell here once. It will not come in, until you take the key
-const sanctuary = () => !G.hunted && safeAt(P.x, P.z);
+const sanctuary = () => !G.hunted && safeAt(T.x, T.z);
 function turnedAway() {
   if (!['chase', 'stalk', 'check', 'return', 'search', 'approach', 'lurk'].includes(M.state)) return;
   sfx.growl(head());
@@ -149,11 +186,33 @@ function turnedAway() {
   go('roam', room(pickOne(['prison', 'store', 'hall'])));
 }
 
+// With two of you, it goes for the one it notices
+const BUSY = new Set(['chase', 'stalk', 'vanish', 'gone', 'fake', 'return', 'lurk', 'approach', 'sniff']);
+const notices = (who) =>
+  !who.hidden &&
+  dist(who, M) < (who.torch ? TUNE.seeTorch : TUNE.seeDark) * (who.sneak ? 0.8 : 1) &&
+  clearLine(M.x, M.z, who.x, who.z, tall);
+const outOfReach = (who) => who.down || (!G.hunted && safeAt(who.x, who.z));
+function chooseTarget() {
+  const other = T === P ? F : P;
+  let next = T;
+  if (!F.on) next = P;
+  else if (outOfReach(T)) next = outOfReach(other) ? T : other;
+  else if (outOfReach(other)) next = T;
+  else if (M.state === 'chase') next = M.lost > 0.8 && notices(other) ? other : T;
+  else if (!BUSY.has(M.state)) next = players().find(notices) ?? (dist(M, P) < dist(M, F) ? P : F);
+  if (next !== T) {
+    T = next;
+    M.knowsHide = false;
+    if (BUSY.has(M.state)) go('check', freeNear(T.x, T.z));
+  }
+  M.prey = T === P ? 0 : 1;
+}
 function look(dt, d) {
   // it is nearly blind, but a flame up close gives you away
-  const range = (P.torch ? TUNE.seeTorch : TUNE.seeDark) * (P.sneak ? 0.8 : 1),
-    front = Math.abs(angDiff(Math.atan2(P.x - M.x, P.z - M.z), M.yaw)) < 1.1;
-  const sees = !P.hidden && !sanctuary() && d < range && (front || d < 1.7) && clearLine(M.x, M.z, P.x, P.z, tall);
+  const range = (T.torch ? TUNE.seeTorch : TUNE.seeDark) * (T.sneak ? 0.8 : 1),
+    front = Math.abs(angDiff(Math.atan2(T.x - M.x, T.z - M.z), M.yaw)) < 1.1;
+  const sees = !T.hidden && !sanctuary() && d < range && (front || d < 1.7) && clearLine(M.x, M.z, T.x, T.z, tall);
   if (M.state !== 'chase') {
     M.aware = clamp(M.aware + (sees ? dt * (d < 3 ? 3.2 : 1.5) : -dt * 0.5), 0, 1);
     if (M.aware >= 1 && !quiet()) {
@@ -170,7 +229,7 @@ function look(dt, d) {
 }
 
 export function attack() {
-  go('chase', { x: P.x, z: P.z });
+  go('chase', { x: T.x, z: T.z });
   M.lost = 0;
   M.aware = 1;
   sfx.roar(head(), 2);
@@ -179,14 +238,14 @@ export function attack() {
 }
 /* Following you, unseen */
 const inSight = (d) =>
-  !P.hidden && d < 15 && Math.abs(angDiff(Math.atan2(P.x - M.x, P.z - M.z), P.yaw)) < 0.6 && clearLine(M.x, M.z, P.x, P.z, tall);
+  !T.hidden && d < 15 && Math.abs(angDiff(Math.atan2(T.x - M.x, T.z - M.z), T.yaw)) < 0.6 && clearLine(M.x, M.z, T.x, T.z, tall);
 function stalk(dt, d) {
   M.hold -= dt;
-  if (P.hidden) {
-    go('return', P.hidden.front);
+  if (T.hidden) {
+    go('return', T.hidden.front);
     return 0;
   }
-  if (d < 2.8 || (P.moving > 3.5 && d < 11) || M.hold <= 0) {
+  if (d < 2.8 || (T.moving > 3.5 && d < 11) || M.hold <= 0) {
     attack();
     return 0;
   }
@@ -198,12 +257,13 @@ function stalk(dt, d) {
   }
   M.watched = Math.max(0, M.watched - dt);
   const far = steps(M.x, M.z) * S;
-  if (far > 6.5) M.goal = { x: P.x, z: P.z };
+  if (far > 6.5) M.goal = { x: T.x, z: T.z };
   else M.goal = M.path = null;
   M.repath -= dt;
   if (M.repath <= 0) M.path = null;
   return far > 14 ? 3 : 1.9;
 }
+const unseen = (p, far) => players().every((who) => dist(p, who) > far && !clearLine(p.x, p.z, who.x, who.z, tall));
 // Out of sight, by the shortest way
 function vanish() {
   let best = null,
@@ -214,7 +274,7 @@ function vanish() {
     for (let x = 0; x < W; x++) {
       const n = way[I(x, z)],
         p = { x: mid(x), z: mid(z) };
-      if (n < 1 || n >= score || safeAt(p.x, p.z) || dist(p, P) < 6 || clearLine(p.x, p.z, P.x, P.z, tall)) continue;
+      if (n < 1 || n >= score || safeAt(p.x, p.z) || !unseen(p, 6)) continue;
       score = n;
       best = p;
     }
@@ -223,9 +283,8 @@ function vanish() {
 function gone(dt) {
   if ((M.wait -= dt) > 0) return 0;
   // it knows ways through the walls. It may come out somewhere else
-  const other = HUNTED.map(room).filter((p) => dist(p, P) > 11 && steps2(p) >= 0 && !clearLine(p.x, p.z, P.x, P.z, tall));
-  if (other.length && dist(M, P) > 7 && !clearLine(M.x, M.z, P.x, P.z, tall) && Math.random() < 0.55)
-    Object.assign(M, pickOne(other));
+  const other = HUNTED.map(room).filter((p) => unseen(p, 11) && steps2(p) >= 0);
+  if (other.length && unseen(M, 7) && Math.random() < 0.55) Object.assign(M, pickOne(other));
   go(M.hold > 0 && Math.random() < 0.65 ? 'stalk' : 'roam', null);
   return 0;
 }
@@ -236,25 +295,25 @@ function afterSniffing() {
   M.tricks++;
   if (M.tricks < 3 && roll < fake) {
     // heavy steps that go away, and stop
-    const p = route(M.x, M.z, ...Object.values(pickOne(HUNTED.map(room).filter((r) => dist(r, P) > 10 && steps2(r) >= 0))));
+    const p = route(M.x, M.z, ...Object.values(pickOne(HUNTED.map(room).filter((r) => dist(r, T) > 10 && steps2(r) >= 0))));
     go('fake', p?.[Math.min(p.length - 1, 3 + ((Math.random() * 3) | 0))] ?? { x: M.x, z: M.z });
     sfx.growl(head());
   } else if (M.tricks < 3 && roll < fake + lurk) waitNear();
   else {
     M.rest = 14;
     M.tricks = 0;
-    go('roam', room(pickOne(HUNTED.filter((r) => dist(room(r), P) > 14 && steps2(room(r)) >= 0))));
+    go('roam', room(pickOne(HUNTED.filter((r) => dist(room(r), T) > 14 && steps2(room(r)) >= 0))));
     sfx.growl(head());
   }
 }
 function waitNear() {
-  const f = P.hidden.front,
+  const f = T.hidden.front,
     spots = [];
   for (let z = -3; z <= 3; z++)
     for (let x = -3; x <= 3; x++) {
       const p = { x: f.x + x * S, z: f.z + z * S },
         c = [cell(p.x), cell(p.z)];
-      if (c[0] < 0 || c[1] < 0 || c[0] >= W || c[1] >= H || solid[I(...c)] || dist(p, P) < 3 || dist(p, P) > 6.5) continue;
+      if (c[0] < 0 || c[1] < 0 || c[0] >= W || c[1] >= H || solid[I(...c)] || dist(p, T) < 3 || dist(p, T) > 6.5) continue;
       if (clearLine(p.x, p.z, f.x, f.z, tall)) spots.push(p);
     }
   go('lurk', pickOne(spots) ?? f);
@@ -264,8 +323,8 @@ function waitNear() {
 function lurk(dt, d) {
   if (M.goal) return TUNE.sneakUp; // still getting there
   M.speed = 0;
-  M.yaw += angDiff(Math.atan2(P.x - M.x, P.z - M.z), M.yaw) * Math.min(1, dt * 2);
-  if (!P.hidden) {
+  M.yaw += angDiff(Math.atan2(T.x - M.x, T.z - M.z), M.yaw) * Math.min(1, dt * 2);
+  if (!T.hidden) {
     // you came out
     if (!M.pounce) sfx.breathe(head());
     if ((M.pounce += dt) > 1) d < 9 ? attack() : go('stalk', null);
@@ -301,7 +360,9 @@ function nextPlace() {
 function inspect(dt) {
   const c = M.cabinet;
   M.yaw += angDiff(Math.atan2(c.x - M.x, c.z - M.z), M.yaw) * Math.min(1, dt * 5);
-  if (P.hidden === c) {
+  const inside = players().find((who) => who.hidden === c);
+  if (inside) {
+    T = inside;
     M.state = 'sniff';
     M.wait = rnd(...TUNE.sniffSeconds);
     M.exposed = 0;
@@ -319,14 +380,14 @@ function inspect(dt) {
 }
 // Sweat. The hotter you are, the further it carries
 function smell(dt) {
-  if ((M.nose -= dt) > 0 || P.sweat < 0.3 || !['roam', 'listen', 'search'].includes(M.state)) return;
+  if ((M.nose -= dt) > 0 || T.sweat < 0.3 || !['roam', 'listen', 'search'].includes(M.state)) return;
   M.nose = 2;
   const far = steps(M.x, M.z) * S;
-  if (far < 0 || far > P.sweat * TUNE.smellFar) return;
+  if (far < 0 || far > T.sweat * TUNE.smellFar) return;
   M.nose = 10;
   sfx.sniff(head());
   caption('It smells you', M, true);
-  go('check', P.hidden ? P.hidden.front : freeNear(P.x + rnd(-2, 2), P.z + rnd(-2, 2)));
+  go('check', T.hidden ? T.hidden.front : freeNear(T.x + rnd(-2, 2), T.z + rnd(-2, 2)));
   M.heard = true;
 }
 
@@ -335,15 +396,15 @@ function think(dt, d, sees) {
   switch (M.state) {
     case 'chase': {
       M.lost = sees ? 0 : M.lost + dt;
-      if (sees || M.lost < 1.1) M.goal = P.hidden ? P.hidden.front : { x: P.x, z: P.z };
-      if (P.hidden && !M.knowsHide && M.lost > 1.1) {
+      if (sees || M.lost < 1.1) M.goal = T.hidden ? T.hidden.front : { x: T.x, z: T.z };
+      if (T.hidden && !M.knowsHide && M.lost > 1.1) {
         M.state = 'check';
         M.aware = 0.3;
-      } else if (!P.hidden && M.lost > 4) {
+      } else if (!T.hidden && M.lost > 4) {
         M.state = 'check';
         M.aware = 0.3;
       }
-      if (d < (P.hidden ? 2.1 : 1.3) && (!P.hidden || M.knowsHide) && clearLine(M.x, M.z, P.x, P.z, P.hidden ? nothing : tall))
+      if (d < (T.hidden ? 2.1 : 1.3) && (!T.hidden || M.knowsHide) && clearLine(M.x, M.z, T.x, T.z, T.hidden ? nothing : tall))
         strike();
       return TUNE.monsterChase;
     }
@@ -367,7 +428,7 @@ function think(dt, d, sees) {
       inspect(dt);
       return 0;
     case 'approach':
-      if (!P.hidden) go('listen', null);
+      if (!T.hidden) go('listen', null);
       return TUNE.monsterRoam;
     case 'sniff':
       sniff(dt);
@@ -377,7 +438,7 @@ function think(dt, d, sees) {
         // it only pretended to go
         if ((M.wait -= dt) <= 0) {
           M.fakeWait = false;
-          P.hidden ? go('return', P.hidden.front) : go('stalk', null);
+          T.hidden ? go('return', T.hidden.front) : go('stalk', null);
         }
         return 0;
       }
@@ -391,7 +452,7 @@ function think(dt, d, sees) {
       if (!M.goal && (M.wait -= dt) <= 0) {
         M.visits++;
         const names = HUNTED,
-          near = names.slice().sort((a, b) => dist(room(a), P) - dist(room(b), P))[0];
+          near = names.slice().sort((a, b) => dist(room(a), T) - dist(room(b), T))[0];
         M.goal = room(
           M.visits < 3 ? pickOne(['store', 'hall', 'prison']) : Math.random() < (G.hunted ? 0.6 : 0.35) ? near : pickOne(names),
         );
@@ -403,24 +464,24 @@ function think(dt, d, sees) {
 }
 function smellCabinet() {
   // sometimes it comes to the cabinet you are in
-  if (!P.hidden || M.rest > 0 || dist(M, P) > 7 + P.sweat * 7 || Math.random() > TUNE.sniffChance * (0.75 + P.sweat * 0.5))
+  if (!T.hidden || M.rest > 0 || dist(M, T) > 7 + T.sweat * 7 || Math.random() > TUNE.sniffChance * (0.75 + T.sweat * 0.5))
     return false;
-  go('approach', P.hidden.front);
+  go('approach', T.hidden.front);
   return true;
 }
 function sniff(dt) {
-  if (!P.hidden) {
+  if (!T.hidden) {
     go('listen', null);
     M.wait = 1;
     return;
   }
-  M.yaw += angDiff(Math.atan2(P.hidden.x - M.x, P.hidden.z - M.z), M.yaw) * Math.min(1, dt * 5);
+  M.yaw += angDiff(Math.atan2(T.hidden.x - M.x, T.hidden.z - M.z), M.yaw) * Math.min(1, dt * 5);
   if ((M.sniffT -= dt) <= 0) {
     M.sniffT = rnd(0.75, 1.15);
     sfx.sniff(head());
     caption('Sniffing, right outside', null, true);
   }
-  if (!P.holding && (M.exposed += dt) > 0.9) return found();
+  if (!T.holding && (M.exposed += dt) > 0.9) return found();
   if ((M.wait -= dt) <= 0) afterSniffing();
 }
 function arrive() {
@@ -434,7 +495,7 @@ function arrive() {
     M.fakeWait = true;
     M.wait = rnd(2.5, 6);
   } else if (M.state === 'return') {
-    if (P.hidden && dist(P.hidden.front, M) < 1.5) Math.random() < 0.5 ? waitNear() : ((M.state = 'approach'), arrive());
+    if (T.hidden && dist(T.hidden.front, M) < 1.5) Math.random() < 0.5 ? waitNear() : ((M.state = 'approach'), arrive());
     else go('stalk', null);
     M.hold = Math.max(M.hold, 10);
   } else if (M.state === 'search') {
@@ -462,14 +523,22 @@ export function monsterTick(dt) {
   M.growl -= dt;
   M.rest -= dt;
   M.stalkRest -= dt;
-  if (!P.hidden && M.state !== 'lurk') M.tricks = 0;
+  if (!T.hidden && M.state !== 'lurk') M.tricks = 0;
   smell(dt);
-  const d = dist(M, P);
+  if (M.stun <= 0) chooseTarget();
+  const d = dist(M, T);
   if (M.stun > 0) {
     M.stun -= dt;
     M.speed = 0;
-    if (M.stun <= 0) {
-      go(P.hidden ? 'listen' : 'chase', P.hidden ? null : { x: P.x, z: P.z });
+    if (M.stun <= 0 && M.full) {
+      // one of you is down. It leaves for a while, so there is a chance to help
+      M.full = false;
+      M.aware = 0;
+      M.rest = 15;
+      M.stalkRest = 40;
+      go('roam', HUNTED.map(room).sort((a, b) => closest(b) - closest(a))[0]);
+    } else if (M.stun <= 0) {
+      go(T.hidden ? 'listen' : 'chase', T.hidden ? null : { x: T.x, z: T.z });
       M.wait = 2;
       M.lost = 0;
     }
@@ -529,6 +598,6 @@ export function monsterTick(dt) {
       if (d < 7) caption('Soft steps', M);
     } else if (d < 20)
       caption(M.state === 'chase' ? 'Pounding steps' : d < 8 ? 'Heavy steps, close,' : 'Heavy steps, far off,', M);
-    if (d < 5 && !calm && !quiet()) G.shake = Math.max(G.shake, 0.012);
+    if (dist(M, P) < 5 && !calm && !quiet()) G.shake = Math.max(G.shake, 0.012);
   }
 }
